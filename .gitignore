@@ -1,0 +1,15 @@
+# Build outputs
+/build/
+/cmake-build-*/
+*.o
+*.a
+*.so
+*.out
+*.exe
+/mi_ofimatica
+/Ofimatica
+
+# IDE and OS files
+/.idea/
+.DS_Store
+Thumbs.db
