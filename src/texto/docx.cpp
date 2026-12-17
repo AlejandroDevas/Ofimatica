@@ -46,7 +46,8 @@ public:
             else if (nombre.compare(0, 8, "heading ") == 0) e.titulo = std::atoi(nombre.c_str() + 8);
             if (const xml::Nodo* pPr = s.hijo("w:pPr")) {
                 if (const xml::Nodo* ol = pPr->hijo("w:outlineLvl")) e.titulo = std::atoi(ol->attr("w:val", "0").c_str()) + 1;
-                if (pPr->hijo("w:numPr")) e.lista = true;
+                // la numeracion de un estilo de titulo es la de capitulos (1, 1.1...), no una lista
+                if (pPr->hijo("w:numPr") && !e.titulo) e.lista = true;
             }
             if (nombre.find("list") != std::string::npos) e.lista = true;
             e.bits = bitsDe(s.hijo("w:rPr"), 0);
@@ -110,7 +111,8 @@ public:
             if (const xml::Nodo* ol = pPr->hijo("w:outlineLvl")) titulo = std::atoi(ol->attr("w:val", "0").c_str()) + 1;
         }
         if (titulo > 3) titulo = 3;
-        if (titulo < 0 || forzarNormal || lista) titulo = 0;
+        if (titulo < 0 || forzarNormal) titulo = 0;
+        if (titulo) lista = false;   // titulo numerado (asi guarda LibreOffice los "Heading")
         if (titulo) bits &= ~estilo::NEGRITA;
         nuevoParrafo(titulo);
         if (lista && !forzarNormal) doc.agregar(estilo::VINETA, titulo, 0);

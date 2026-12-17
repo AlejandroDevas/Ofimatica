@@ -165,3 +165,26 @@ PRUEBA("texto: pegar una tabla de la hoja de calculo") {
     CHECK(tablaComoTexto("Producto\tPrecio\nManzanas verdes\t1.5\n\"con\ttab\"\t2\n", r));
     CHECK_EQ(r, std::string("Producto\tPrecio\nManzanas verdes\t1.5\ncon tab\t\t2\n"));
 }
+
+PRUEBA("texto: DOCX de LibreOffice con títulos numerados") {
+    // LibreOffice pone la numeración de capítulos (numPr) en los estilos Heading:
+    // siguen siendo títulos, no listas. Una lista de verdad sí lleva viñeta.
+    std::string estilos =
+        "<w:styles><w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/>"
+        "<w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr><w:outlineLvl w:val=\"0\"/></w:pPr></w:style>"
+        "<w:style w:type=\"paragraph\" w:styleId=\"Lista\"><w:name w:val=\"Normal\"/>"
+        "<w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"2\"/></w:numPr></w:pPr></w:style></w:styles>";
+    std::string doc =
+        "<w:document><w:body>"
+        "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Capítulo</w:t></w:r></w:p>"
+        "<w:p><w:pPr><w:pStyle w:val=\"Lista\"/></w:pPr><w:r><w:t>punto</w:t></w:r></w:p>"
+        "</w:body></w:document>";
+    std::string r = "/tmp/mi_ofimatica_titulos.docx", err;
+    archivo::escribir(r, zip::crear({{"word/document.xml", doc, true}, {"word/styles.xml", estilos, true}}));
+    DocTexto d;
+    CHECK(formatos::abrirDocx(r, d, err));
+    CHECK_EQ(d.texto, std::string("Capítulo\n• punto"));
+    auto ps = d.parrafos();
+    CHECK(ps.size() == 2 && ps[0].tipo == estilo::TITULO1 && !ps[0].lista && ps[1].lista);
+    archivo::borrar(r);
+}

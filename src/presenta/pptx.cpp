@@ -308,10 +308,15 @@ struct LectorPptx {
         if (parte.empty() || !leerXml(parte, raiz)) return "";
         const xml::Nodo* arbol = raiz.buscar("p:spTree");
         if (!arbol) return "";
+        // el marcador "body"; si no hay (LibreOffice guarda a veces un cuadro comun),
+        // el primer cuadro de texto que no sea numero, fecha, encabezado ni pie
+        for (int pasada = 0; pasada < 2; pasada++)
         for (const xml::Nodo& sp : arbol->hijos) {
             const xml::Nodo* ph = sp.nombre == "p:sp" ? sp.buscar("p:ph") : nullptr;
-            const xml::Nodo* cuerpo = sp.hijo("p:txBody");
-            if (!ph || !cuerpo || ph->attr("type", "body") != "body") continue;
+            const xml::Nodo* cuerpo = sp.nombre == "p:sp" ? sp.hijo("p:txBody") : nullptr;
+            if (!cuerpo) continue;
+            std::string tipo = ph ? ph->attr("type", "body") : "";
+            if (pasada == 0 ? tipo != "body" : (tipo == "sldNum" || tipo == "dt" || tipo == "hdr" || tipo == "ftr" || tipo == "sldImg")) continue;
             std::string t;
             for (const xml::Nodo& par : cuerpo->hijos) {
                 if (par.nombre != "a:p") continue;
@@ -322,6 +327,7 @@ struct LectorPptx {
                 t += (t.empty() ? "" : "\n") + linea;
             }
             while (!t.empty() && t.back() == '\n') t.pop_back();
+            if (t.empty() && pasada == 1) continue;
             return t;
         }
         return "";

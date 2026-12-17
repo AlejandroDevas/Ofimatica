@@ -137,9 +137,14 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
             w.cerrar().cerrar();   // text-box, frame
         }
         if (!d.notas.empty()) {
+            // como LibreOffice: la miniatura de la diapositiva y el cuadro de notas (en A4 vertical)
             w.abrir("presentation:notes");
-            w.abrir("draw:frame").attr("presentation:class", "notes").attr("svg:x", "2cm").attr("svg:y", "14cm")
-             .attr("svg:width", "17cm").attr("svg:height", "12cm");
+            w.abrir("draw:page-thumbnail").attr("draw:layer", "layout").attr("svg:width", "14cm").attr("svg:height", "7.875cm")
+             .attr("svg:x", "3.5cm").attr("svg:y", "2.5cm").attr("draw:page-number", std::to_string(n))
+             .attr("presentation:class", "page").cerrar();
+            w.abrir("draw:frame").attr("draw:layer", "layout").attr("svg:width", "17cm").attr("svg:height", "14cm")
+             .attr("svg:x", "2cm").attr("svg:y", "12cm").attr("presentation:class", "notes")
+             .attr("presentation:placeholder", "false");
             w.abrir("draw:text-box");
             for (const std::string& l : lineas(d.notas)) {
                 w.abrir("text:p");
@@ -276,8 +281,12 @@ bool abrirOdp(const std::string& ruta, Presentacion& p, std::string& error) {
         if (ep != l.estilos.end()) d.fondo = ep->second.fondo;
         for (const xml::Nodo& f : pag.hijos) {
             if (f.nombre == "presentation:notes") {
+                // LibreOffice a veces quita presentation:class="notes": vale cualquier cuadro
+                // de texto de la pagina de notas (la miniatura es draw:page-thumbnail)
                 for (const xml::Nodo& nf : f.hijos) {
-                    if (nf.nombre != "draw:frame" || nf.attr("presentation:class", "") != "notes") continue;
+                    if (nf.nombre != "draw:frame") continue;
+                    std::string clase = nf.attr("presentation:class", "notes");
+                    if (clase != "notes" && clase != "outline" && clase != "text") continue;
                     const xml::Nodo* tb = nf.hijo("draw:text-box");
                     if (!tb) continue;
                     Caja tmp;

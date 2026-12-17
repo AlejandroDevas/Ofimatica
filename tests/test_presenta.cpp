@@ -200,3 +200,19 @@ PRUEBA("presenta: fondo, color y notas de un PPTX") {
     } else CHECK(false);
     archivo::borrar(ruta);
 }
+
+PRUEBA("presenta: notas sin presentation:class (como las guarda LibreOffice)") {
+    std::string content =
+        "<office:document-content><office:body><office:presentation><draw:page>"
+        "<presentation:notes><draw:page-thumbnail presentation:class=\"page\"/>"
+        "<draw:frame draw:layer=\"layout\"><draw:text-box><text:p>Saludar</text:p><text:p>y seguir</text:p></draw:text-box></draw:frame>"
+        "</presentation:notes></draw:page></office:presentation></office:body></office:document-content>";
+    std::string ruta = "/tmp/prueba_notas_lo.odp", error;
+    archivo::escribir(ruta, zip::crear({{"mimetype", "application/vnd.oasis.opendocument.presentation", false},
+                                        {"content.xml", content, true}}));
+    Presentacion p;
+    CHECK(formatos::abrirOdp(ruta, p, error));
+    CHECK_EQ(p.diapositivas.size(), static_cast<size_t>(1));
+    if (!p.diapositivas.empty()) CHECK_EQ(p.diapositivas[0].notas, std::string("Saludar\ny seguir"));
+    archivo::borrar(ruta);
+}
