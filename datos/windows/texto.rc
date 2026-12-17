@@ -1,0 +1,21 @@
+// Ícono y datos del ejecutable en Windows (se compila con windres).
+#pragma code_page(65001)
+1 ICON "mi-ofimatica-texto.ico"
+1 VERSIONINFO
+FILEVERSION VER_MAYOR,VER_MENOR,VER_PARCHE,0
+PRODUCTVERSION VER_MAYOR,VER_MENOR,VER_PARCHE,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "0c0a04b0"
+    BEGIN
+      VALUE "FileDescription", "Mi Texto"
+      VALUE "ProductName", "Mi Ofimática"
+      VALUE "LegalCopyright", "GPL-3.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0c0a, 1200
+  END
+END

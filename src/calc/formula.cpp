@@ -1,4 +1,5 @@
 #include "formula.h"
+#include "plataforma.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -550,12 +551,12 @@ double hoy() {
     // dias desde el 30/12/1899 (la convencion de todas las hojas de calculo)
     time_t t = time(nullptr);
     tm lt;
-    localtime_r(&t, &lt);
+    plataforma::tiempoLocal(t, lt);
     tm base{};
     base.tm_year = 70; base.tm_mon = 0; base.tm_mday = 1; base.tm_hour = 12;
     tm hoy{};
     hoy.tm_year = lt.tm_year; hoy.tm_mon = lt.tm_mon; hoy.tm_mday = lt.tm_mday; hoy.tm_hour = 12;
-    double dias = std::floor(std::difftime(timegm(&hoy), timegm(&base)) / 86400.0 + 0.5);
+    double dias = std::floor(std::difftime(plataforma::desdeUtc(hoy), plataforma::desdeUtc(base)) / 86400.0 + 0.5);
     return dias + 25569;   // 1970-01-01
 }
 
@@ -751,7 +752,7 @@ private:
             case F_AHORA: {
                 time_t t = time(nullptr);
                 tm lt;
-                localtime_r(&t, &lt);
+                plataforma::tiempoLocal(t, lt);
                 return Valor::numero(serialDeFecha(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday) +
                                      (lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec) / 86400.0);
             }

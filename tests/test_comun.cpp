@@ -1,5 +1,4 @@
 #include <cstdlib>
-#include <unistd.h>
 #include "prueba.h"
 #include <zlib.h>
 #include <cmath>
@@ -8,11 +7,7 @@
 #include "../src/comun/archivo.h"
 #include "../src/comun/config.h"
 
-static std::string dirTemporal() {
-    char plantilla[] = "/tmp/mi_ofimatica_pruebaXXXXXX";
-    const char* d = mkdtemp(plantilla);
-    return d ? d : "/tmp";
-}
+static std::string dirTemporal() { return plataforma::crearDirTemporal("mi_ofimatica_prueba"); }
 
 PRUEBA("archivo: rutas y extensiones") {
     CHECK_EQ(archivo::nombre("/a/b/c.odt"), std::string("c.odt"));
@@ -138,4 +133,45 @@ PRUEBA("pdf: documento con paginas, texto e imagen") {
     CHECK(sal.find("1 0 0 rg") != std::string::npos);
     CHECK(sal.find("/F1 14 Tf 72 700 Td (A\\361o \\(1\\)) Tj") != std::string::npos);
     CHECK(sal.find("/Im0 Do") != std::string::npos);
+}
+
+// ---- plataforma -------------------------------------------------------------------------
+
+PRUEBA("plataforma: archivos con nombre UTF-8, carpetas y reemplazo") {
+    std::string d = dirTemporal() + "/carpeta ñandú/sub";
+    CHECK(archivo::crearDirectorios(d));
+    CHECK(archivo::crearDirectorios(d));   // ya existe: no es error
+    std::string r = d + "/Año «nuevo» — 1.txt";
+    CHECK(archivo::escribir(r, "uno"));
+    CHECK(archivo::escribir(r, "dos dos"));   // reemplaza aunque exista (en Windows rename no lo hace)
+    std::string leido;
+    CHECK(archivo::leer(r, leido));
+    CHECK_EQ(leido, std::string("dos dos"));
+    CHECK_EQ(archivo::tamano(r), 7LL);
+    std::vector<std::string> v = plataforma::listar(d);
+    CHECK_EQ(v.size(), static_cast<size_t>(1));
+    if (!v.empty()) CHECK_EQ(v[0], std::string("Año «nuevo» — 1.txt"));
+    CHECK(archivo::borrar(r));
+    CHECK(!archivo::existe(r));
+    CHECK(plataforma::listar(d).empty());
+}
+
+PRUEBA("plataforma: fechas, procesos y rutas") {
+    std::tm t{};
+    plataforma::tiempoUtc(86400 * 365, t);
+    CHECK_EQ(t.tm_year, 71);
+    CHECK_EQ(plataforma::desdeUtc(t), static_cast<std::time_t>(86400 * 365));
+    CHECK(plataforma::procesoVivo(plataforma::pid()));
+    CHECK(plataforma::igualesSinMayusculas("Casa", "cASA"));
+    CHECK(!plataforma::igualesSinMayusculas("Casa", "Casas"));
+    CHECK(!plataforma::rutaEjecutable().empty());
+    CHECK(archivo::existe(plataforma::rutaEjecutable()));
+    CHECK_EQ(archivo::nombre("a/b/c.odt"), std::string("c.odt"));
+    CHECK_EQ(archivo::directorio("/a/b/c.odt"), std::string("/a/b"));
+#ifdef _WIN32
+    CHECK_EQ(archivo::nombre("C:\\Users\\Ana\\informe.ODT"), std::string("informe.ODT"));
+    CHECK_EQ(archivo::directorio("C:\\Users\\informe.odt"), std::string("C:\\Users"));
+    CHECK_EQ(archivo::directorio("C:/informe.odt"), std::string("C:/"));
+    CHECK_EQ(archivo::absoluta("C:\\x.odt"), std::string("C:\\x.odt"));
+#endif
 }

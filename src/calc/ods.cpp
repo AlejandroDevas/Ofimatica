@@ -6,6 +6,7 @@
 #include <map>
 #include <set>
 #include "formatos_calc.h"
+#include "plataforma.h"
 #include "odf.h"
 
 namespace formatos {
@@ -31,7 +32,7 @@ std::string numeroRegional(double v, const Regional& reg) {
 std::string fechaIso(double serial) {
     time_t t = static_cast<time_t>((std::floor(serial) - 25569) * 86400.0);
     tm d;
-    gmtime_r(&t, &d);
+    plataforma::tiempoUtc(t, d);
     char buf[48];
     std::snprintf(buf, sizeof buf, "%04d-%02d-%02d", d.tm_year + 1900, d.tm_mon + 1, d.tm_mday);
     return buf;
@@ -43,7 +44,7 @@ double serialDeIso(const std::string& s) {
     d.tm_year -= 1900;
     d.tm_mon -= 1;
     d.tm_hour = 12;
-    return std::floor(static_cast<double>(timegm(&d)) / 86400.0) + 25569;
+    return std::floor(static_cast<double>(plataforma::desdeUtc(d)) / 86400.0) + 25569;
 }
 
 double anchoPxDe(const std::string& medida) { return odf::aPuntos(medida) / 0.75; }   // 96 ppp

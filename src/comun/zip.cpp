@@ -1,4 +1,5 @@
 #include "zip.h"
+#include "plataforma.h"
 #include <zlib.h>
 #include <ctime>
 #include "archivo.h"
@@ -51,7 +52,7 @@ bool inflar(const char* in, size_t n, size_t tamano, std::string& out) {
 std::string crear(const std::vector<Entrada>& entradas) {
     time_t t = time(nullptr);
     tm lt;
-    localtime_r(&t, &lt);
+    plataforma::tiempoLocal(t, lt);
     unsigned hora = (lt.tm_hour << 11) | (lt.tm_min << 5) | (lt.tm_sec / 2);
     unsigned fecha = ((lt.tm_year - 80) << 9) | ((lt.tm_mon + 1) << 5) | lt.tm_mday;
 

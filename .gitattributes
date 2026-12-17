@@ -1,0 +1,5 @@
+# Siempre LF (en Windows los scripts .sh con CRLF no corren)
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.jpg binary

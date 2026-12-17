@@ -59,3 +59,38 @@ jobs:
         run: "! ldd mi_ofimatica_texto | grep -E 'pango|cairo|glib|wayland'"
       - name: Exportar a PDF y leerlo
         run: scripts/probar_pdf.sh
+
+  windows:
+    # El mismo codigo compilado en Windows con MSYS2 (UCRT64), estatico
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: make
+          pacboy: gcc:p fltk:p libjpeg-turbo:p zlib:p poppler:p hunspell:p
+      - uses: actions/checkout@v4
+      - name: Compilar
+        run: make -j"$(nproc)"
+      - name: Pruebas
+        run: make test
+      - name: Exportar a PDF y leerlo
+        run: scripts/probar_pdf.sh
+      - name: Arranque y capturas
+        run: |
+          mkdir -p capturas
+          for p in mi_ofimatica mi_ofimatica_texto mi_ofimatica_calc mi_ofimatica_presenta; do
+            MI_OFIMATICA_MEDIR=1 timeout 60 ./$p.exe | tail -1 || true
+            MI_OFIMATICA_CAPTURA=capturas/$p.png MI_OFIMATICA_ESPERA=2 timeout 60 ./$p.exe || true
+          done
+          ls -la capturas *.exe
+      - name: Guardar capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-windows
+          path: capturas

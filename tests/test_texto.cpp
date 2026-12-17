@@ -56,7 +56,7 @@ PRUEBA("texto: parrafos y tramos") {
 
 PRUEBA("texto: ODT ida y vuelta") {
     DocTexto d = ejemplo();
-    std::string r = "/tmp/mi_ofimatica_prueba.odt", err;
+    std::string r = temporal("mi_ofimatica_prueba.odt"), err;
     CHECK(formatos::guardarOdt(d, r, err));
     DocTexto e;
     CHECK(formatos::abrirOdt(r, e, err));
@@ -86,7 +86,7 @@ PRUEBA("texto: ODT al estilo LibreOffice") {
    colapsados <text:span text:style-name="T1">cur</text:span><text:s text:c="2"/>fin<text:note><text:note-citation>1</text:note-citation><text:note-body><text:p>nota</text:p></text:note-body></text:note></text:p>
  <table:table><table:table-row><table:table-cell><text:p>a</text:p></table:table-cell><table:table-cell><text:p>b</text:p></table:table-cell></table:table-row></table:table>
 </office:text></office:body></office:document-content>)";
-    std::string r = "/tmp/mi_ofimatica_prueba2.odt", err;
+    std::string r = temporal("mi_ofimatica_prueba2.odt"), err;
     archivo::escribir(r, zip::crear({{"mimetype", "application/vnd.oasis.opendocument.text", false},
                                      {"content.xml", content, true}}));
     DocTexto d;
@@ -102,7 +102,7 @@ PRUEBA("texto: ODT al estilo LibreOffice") {
 }
 
 PRUEBA("texto: ODT de otro tipo se rechaza") {
-    std::string r = "/tmp/mi_ofimatica_prueba3.odt", err;
+    std::string r = temporal("mi_ofimatica_prueba3.odt"), err;
     archivo::escribir(r, zip::crear({{"mimetype", "application/vnd.oasis.opendocument.spreadsheet", false},
                                      {"content.xml", "<a/>", true}}));
     DocTexto d;
@@ -145,7 +145,7 @@ PRUEBA("texto: importar DOCX") {
 <w:tbl><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
 <w:sectPr/></w:body></w:document>)";
     std::string estilos = R"(<w:styles xmlns:w="w"><w:style w:type="paragraph" w:styleId="Ttulo1"><w:name w:val="heading 1"/><w:rPr><w:b/></w:rPr></w:style></w:styles>)";
-    std::string r = "/tmp/mi_ofimatica_prueba.docx", err;
+    std::string r = temporal("mi_ofimatica_prueba.docx"), err;
     archivo::escribir(r, zip::crear({{"word/document.xml", documento, true}, {"word/styles.xml", estilos, true}}));
     DocTexto d;
     CHECK(formatos::abrirDocx(r, d, err));
@@ -181,7 +181,7 @@ PRUEBA("texto: DOCX de LibreOffice con títulos numerados") {
         "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Capítulo</w:t></w:r></w:p>"
         "<w:p><w:pPr><w:pStyle w:val=\"Lista\"/></w:pPr><w:r><w:t>punto</w:t></w:r></w:p>"
         "</w:body></w:document>";
-    std::string r = "/tmp/mi_ofimatica_titulos.docx", err;
+    std::string r = temporal("mi_ofimatica_titulos.docx"), err;
     archivo::escribir(r, zip::crear({{"word/document.xml", doc, true}, {"word/styles.xml", estilos, true}}));
     DocTexto d;
     CHECK(formatos::abrirDocx(r, d, err));

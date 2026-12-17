@@ -5,12 +5,13 @@ set -eu
 cd "$(dirname "$0")/.."
 dir=${SALIDA:-$(mktemp -d)}
 mkdir -p "$dir"
-make -s tools/muestras mi_ofimatica_texto mi_ofimatica_calc mi_ofimatica_presenta
-./tools/muestras generar "$dir" > /dev/null
+EXE=; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe;; esac
+make -s all "tools/muestras$EXE"
+"./tools/muestras$EXE" generar "$dir" > /dev/null
 fallos=0
 revisar() {   # programa entrada texto-esperado...
     prog=$1; ent=$2; shift 2
-    env -u DISPLAY -u WAYLAND_DISPLAY "./mi_ofimatica_$prog" --pdf "$dir/$ent" "$dir/$ent.pdf"
+    env -u DISPLAY -u WAYLAND_DISPLAY "./mi_ofimatica_$prog$EXE" --pdf "$dir/$ent" "$dir/$ent.pdf"
     txt=$(pdftotext -enc UTF-8 "$dir/$ent.pdf" -)
     for t in "$@"; do
         if printf '%s' "$txt" | grep -qF "$t"; then echo "ok    $ent.pdf: $t"

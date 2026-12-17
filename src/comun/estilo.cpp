@@ -12,7 +12,9 @@
 #include <FL/Fl_Tooltip.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_ask.H>
+#if !defined(_WIN32) && !defined(__APPLE__)
 #include <fontconfig/fontconfig.h>
+#endif
 
 namespace estilo_visual {
 
@@ -168,7 +170,9 @@ void dialogoAccesibilidad() {
 
 void aplicar(Modulo m) {
     // FLTK con Xft y sin pango no inicia fontconfig, y fontconfig avisa en la terminal
+#if !defined(_WIN32) && !defined(__APPLE__)
     FcInit();
+#endif
     aplicarAccesibilidad(escala(), contraste());
     Fl_Tooltip::size(12);
     Fl_Tooltip::delay(0.6f);

@@ -2,14 +2,12 @@
 #include <new>
 #include <stdexcept>
 #include "gestor_archivo.h"
+#include "plataforma.h"
 #include "estilo.h"
 #include <FL/Fl.H>
 #include <FL/Fl_File_Chooser.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
-#include <dirent.h>
-#include <signal.h>
-#include <unistd.h>
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
@@ -312,7 +310,7 @@ void GestorArchivo::actualizarRecientes() {
 // ---- autoguardado y recuperacion -------------------------------------------
 
 std::string GestorArchivo::rutaRecuperacion() const {
-    return archivo::dirDatos() + "/recuperar/" + idModulo_ + "-" + std::to_string(getpid()) + "." + formatos_[0].ext;
+    return archivo::dirDatos() + "/recuperar/" + idModulo_ + "-" + std::to_string(plataforma::pid()) + "." + formatos_[0].ext;
 }
 
 void GestorArchivo::borrarRecuperacion() {
@@ -328,19 +326,15 @@ void GestorArchivo::programarAutoguardado() {
 
 bool GestorArchivo::ofrecerRecuperacion() {
     std::string dir = archivo::dirDatos() + "/recuperar";
-    DIR* d = opendir(dir.c_str());
-    if (!d) return false;
     std::string prefijo = idModulo_ + "-", sufijo = "." + formatos_[0].ext;
     std::vector<std::string> encontrados;
-    while (dirent* e = readdir(d)) {
-        std::string n = e->d_name;
+    for (const std::string& n : plataforma::listar(dir)) {
         if (n.compare(0, prefijo.size(), prefijo) != 0) continue;
         if (n.size() <= sufijo.size() || n.compare(n.size() - sufijo.size(), sufijo.size(), sufijo) != 0) continue;
         int pid = std::atoi(n.c_str() + prefijo.size());
-        if (pid > 0 && (kill(pid, 0) == 0 || errno == EPERM)) continue;   // ese programa sigue abierto
+        if (plataforma::procesoVivo(pid)) continue;   // ese programa sigue abierto
         encontrados.push_back(dir + "/" + n);
     }
-    closedir(d);
 
     bool recuperado = false;
     for (const std::string& r : encontrados) {

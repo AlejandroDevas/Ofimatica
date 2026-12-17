@@ -1,4 +1,5 @@
 #include "libro.h"
+#include "plataforma.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -791,7 +792,7 @@ std::string Libro::numeroATexto(double v, const Formato& fmt) const {
             // dias desde 30/12/1899
             time_t t = static_cast<time_t>((std::floor(v) - 25569) * 86400.0);
             tm d;
-            gmtime_r(&t, &d);
+            plataforma::tiempoUtc(t, d);
             std::snprintf(buf, sizeof buf, "%02d/%02d/%04d", d.tm_mday, d.tm_mon + 1, d.tm_year + 1900);
             return buf;
         }

@@ -5,8 +5,10 @@
 #include "impresion_calc.h"
 #include "estilo.h"
 #include "medicion.h"
+#include "plataforma.h"
 
 int main(int argc, char** argv) {
+    plataforma::argumentosUtf8(argc, argv);
     // mi_ofimatica_calc --pdf entrada.ods salida.pdf  (la primera hoja, sin ventana)
     if (argc == 4 && std::strcmp(argv[1], "--pdf") == 0) {
         Libro libro;

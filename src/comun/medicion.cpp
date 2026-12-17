@@ -9,8 +9,31 @@
 #include <cstring>
 #include <string>
 #include <ctime>
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+#else
 #include <unistd.h>
+#endif
 
+#ifdef _WIN32
+// Milisegundos desde que se creo el proceso.
+double msDesdeInicio() {
+    FILETIME creado, salida, kernel, usuario, ahora;
+    if (!GetProcessTimes(GetCurrentProcess(), &creado, &salida, &kernel, &usuario)) return -1;
+    GetSystemTimeAsFileTime(&ahora);
+    auto n = [](const FILETIME& f) { return (static_cast<unsigned long long>(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
+    return (n(ahora) - n(creado)) / 10000.0;   // unidades de 100 ns
+}
+
+namespace {
+
+long rssMaximaKb() {
+    PROCESS_MEMORY_COUNTERS m;
+    if (!K32GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof m)) return -1;
+    return static_cast<long>(m.PeakWorkingSetSize / 1024);
+}
+#else
 // Milisegundos desde que arranco el proceso (campo 22 de /proc/self/stat).
 double msDesdeInicio() {
     FILE* f = std::fopen("/proc/self/stat", "r");
@@ -47,6 +70,8 @@ long rssMaximaKb() {
     std::fclose(f);
     return kb;
 }
+
+#endif
 
 double arranqueMs = 0;
 

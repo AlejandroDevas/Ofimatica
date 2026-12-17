@@ -1,4 +1,5 @@
 #include "buscar.h"
+#include "plataforma.h"
 #include <FL/Fl.H>
 #include <FL/Fl_Return_Button.H>
 #include <FL/Fl_Text_Buffer.H>
@@ -82,7 +83,7 @@ void DialogoBuscar::reemplazar() {
     if (b->selection_position(&ini, &fin)) {
         char* sel = b->selection_text();
         bool coincide = mayusculas_->value() ? std::strcmp(sel, buscar_->value()) == 0
-                                             : strcasecmp(sel, buscar_->value()) == 0;
+                                             : plataforma::igualesSinMayusculas(sel, buscar_->value());
         free(sel);
         if (coincide) {
             b->replace_selection(reemplazar_->value());

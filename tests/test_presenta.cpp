@@ -40,7 +40,7 @@ PRUEBA("presenta: ODP ida y vuelta") {
     p.diapositivas.push_back(im);
     p.diapositivas.push_back(Presentacion::dePlantilla(Presentacion::TITULO_E_IMAGEN));   // marco vacio
 
-    std::string ruta = "/tmp/prueba_ofimatica.odp", error;
+    std::string ruta = temporal("prueba_ofimatica.odp"), error;
     CHECK(formatos::guardarOdp(p, ruta, error));
     zip::Lector z;
     CHECK(z.abrir(ruta, error));
@@ -111,7 +111,7 @@ PRUEBA("presenta: importar PPTX") {
                                     {"ppt/slides/_rels/slide2.xml.rels", s2Rels, true},
                                     {"ppt/slideLayouts/slideLayout2.xml", layout, true},
                                     {"ppt/media/image1.png", png, true}, {"ppt/media/image2.emf", "EMF", true}});
-    std::string ruta = "/tmp/prueba_ofimatica.pptx", error, aviso;
+    std::string ruta = temporal("prueba_ofimatica.pptx"), error, aviso;
     CHECK(archivo::escribir(ruta, datos));
     Presentacion p;
     CHECK(formatos::abrirPptx(ruta, p, error, aviso));
@@ -142,7 +142,7 @@ PRUEBA("presenta: importar PPTX") {
     }
     CHECK(aviso.find("1 elementos") != std::string::npos);   // la tabla
     CHECK(aviso.find("1 imágenes") != std::string::npos);    // el EMF
-    CHECK(!formatos::abrirPptx("/tmp/no_existe.pptx", p, error, aviso));
+    CHECK(!formatos::abrirPptx(temporal("no_existe.pptx"), p, error, aviso));
     archivo::borrar(ruta);
 }
 
@@ -155,7 +155,7 @@ PRUEBA("presenta: fondo, color de letra y notas en ODP") {
     p.diapositivas[0].notas = "Saludar al público\n  y presentar el tema";
     p.diapositivas[1].fondo = 0x1f4e79;   // mismo fondo: mismo estilo
     p.diapositivas[1].cajas[0].texto = "Normal";
-    std::string ruta = "/tmp/prueba_colores.odp", error;
+    std::string ruta = temporal("prueba_colores.odp"), error;
     CHECK(formatos::guardarOdp(p, ruta, error));
     Presentacion q;
     CHECK(formatos::abrirOdp(ruta, q, error));
@@ -189,7 +189,7 @@ PRUEBA("presenta: fondo, color y notas de un PPTX") {
     std::string datos = zip::crear({{"ppt/presentation.xml", pres, true}, {"ppt/_rels/presentation.xml.rels", rels, true},
                                     {"ppt/slides/slide1.xml", s1, true}, {"ppt/slides/_rels/slide1.xml.rels", s1r, true},
                                     {"ppt/notesSlides/notesSlide1.xml", notas, true}});
-    std::string ruta = "/tmp/prueba_notas.pptx", error, aviso;
+    std::string ruta = temporal("prueba_notas.pptx"), error, aviso;
     CHECK(archivo::escribir(ruta, datos));
     Presentacion p;
     CHECK(formatos::abrirPptx(ruta, p, error, aviso));
@@ -207,7 +207,7 @@ PRUEBA("presenta: notas sin presentation:class (como las guarda LibreOffice)") {
         "<presentation:notes><draw:page-thumbnail presentation:class=\"page\"/>"
         "<draw:frame draw:layer=\"layout\"><draw:text-box><text:p>Saludar</text:p><text:p>y seguir</text:p></draw:text-box></draw:frame>"
         "</presentation:notes></draw:page></office:presentation></office:body></office:document-content>";
-    std::string ruta = "/tmp/prueba_notas_lo.odp", error;
+    std::string ruta = temporal("prueba_notas_lo.odp"), error;
     archivo::escribir(ruta, zip::crear({{"mimetype", "application/vnd.oasis.opendocument.presentation", false},
                                         {"content.xml", content, true}}));
     Presentacion p;
@@ -263,7 +263,7 @@ PRUEBA("presenta: estilos por partes en ODP y PPTX") {
     for (size_t i = 15; i < 18; i++) c.estilos[i] = 'D';           // "$10" negrita y cursiva
     for (size_t i = 19; i < c.texto.size(); i++) c.estilos[i] = 'E';   // linea 2 subrayada
     c.normalizarEstilos();
-    std::string ruta = "/tmp/prueba_tramos.odp", error, aviso;
+    std::string ruta = temporal("prueba_tramos.odp"), error, aviso;
     CHECK(formatos::guardarOdp(p, ruta, error));
     Presentacion r;
     CHECK(formatos::abrirOdp(ruta, r, error));
@@ -284,7 +284,7 @@ PRUEBA("presenta: estilos por partes en ODP y PPTX") {
         "<p:sp><p:spPr><a:xfrm><a:off x=\"0\" y=\"2000000\"/><a:ext cx=\"6096000\" cy=\"1000000\"/></a:xfrm></p:spPr>"
         "<p:txBody><a:p><a:r><a:rPr b=\"1\"/><a:t>Todo</a:t></a:r></a:p><a:p><a:r><a:rPr b=\"1\"/><a:t>negrita</a:t></a:r></a:p></p:txBody></p:sp>"
         "</p:spTree></p:cSld></p:sld>";
-    CHECK(archivo::escribir(ruta = "/tmp/prueba_tramos.pptx",
+    CHECK(archivo::escribir(ruta = temporal("prueba_tramos.pptx"),
                             zip::crear({{"ppt/presentation.xml", pres, true}, {"ppt/_rels/presentation.xml.rels", rels, true},
                                         {"ppt/slides/slide1.xml", s1, true}})));
     Presentacion x;

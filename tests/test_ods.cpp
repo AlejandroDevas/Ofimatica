@@ -25,7 +25,7 @@ PRUEBA("ods: ida y vuelta con hojas, formulas y formatos") {
     l.poner(h, 0, 0, "=Hoja1!B4*2");
     l.poner(h, 1, 0, "=SI(A1>10,\"alto\",\"bajo\")");
 
-    std::string ruta = "/tmp/prueba_ofimatica.ods", error;
+    std::string ruta = temporal("prueba_ofimatica.ods"), error;
     CHECK(formatos::guardarOds(l, ruta, error));
     zip::Lector z;
     CHECK(z.abrir(ruta, error));
@@ -64,7 +64,7 @@ PRUEBA("ods: filas y columnas repetidas como las escribe LibreOffice") {
         "</table:table></office:spreadsheet></office:body></office:document-content>";
     std::string datos = zip::crear({{"mimetype", "application/vnd.oasis.opendocument.spreadsheet", false},
                                     {"content.xml", content, true}});
-    std::string ruta = "/tmp/prueba_lo.ods", error, aviso;
+    std::string ruta = temporal("prueba_lo.ods"), error, aviso;
     CHECK(archivo::escribir(ruta, datos));
     Libro l;
     CHECK(formatos::abrirOds(ruta, l, error, aviso));
@@ -101,7 +101,7 @@ PRUEBA("xlsx: textos, numeros, formulas compartidas y formatos") {
     std::string datos = zip::crear({{"xl/workbook.xml", wb, true}, {"xl/_rels/workbook.xml.rels", rels, true},
                                     {"xl/sharedStrings.xml", ss, true}, {"xl/styles.xml", st, true},
                                     {"xl/worksheets/sheet1.xml", s1, true}, {"xl/worksheets/sheet2.xml", s2, true}});
-    std::string ruta = "/tmp/prueba_ofimatica.xlsx", error, aviso;
+    std::string ruta = temporal("prueba_ofimatica.xlsx"), error, aviso;
     CHECK(archivo::escribir(ruta, datos));
     Libro l;
     CHECK(formatos::abrirXlsx(ruta, l, error, aviso));
@@ -137,7 +137,7 @@ PRUEBA("ods y xlsx: colores y bordes") {
     Formato g;
     g.bordes = Formato::ABAJO;
     l.ponerFormato(0, 1, 2, g);   // una celda vacia con borde: tambien se guarda
-    std::string ruta = "/tmp/prueba_colores.ods", error, aviso;
+    std::string ruta = temporal("prueba_colores.ods"), error, aviso;
     CHECK(formatos::guardarOds(l, ruta, error));
     Libro r;
     CHECK(formatos::abrirOds(ruta, r, error, aviso));
@@ -155,7 +155,7 @@ PRUEBA("ods y xlsx: colores y bordes") {
                      "<cellXfs><xf/><xf fontId=\"1\" fillId=\"2\" borderId=\"1\"/><xf fontId=\"2\" fillId=\"1\"/></cellXfs></styleSheet>";
     std::string s1 = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t>x</t></is></c>"
                      "<c r=\"B1\" s=\"2\"><v>1</v></c></row></sheetData></worksheet>";
-    archivo::escribir(ruta = "/tmp/prueba_colores.xlsx", zip::crear({{"xl/workbook.xml", wb, true}, {"xl/_rels/workbook.xml.rels", rels, true},
+    archivo::escribir(ruta = temporal("prueba_colores.xlsx"), zip::crear({{"xl/workbook.xml", wb, true}, {"xl/_rels/workbook.xml.rels", rels, true},
                                                                      {"xl/styles.xml", st, true}, {"xl/worksheets/sheet1.xml", s1, true}}));
     Libro x;
     CHECK(formatos::abrirXlsx(ruta, x, error, aviso));
@@ -213,7 +213,7 @@ PRUEBA("celdas combinadas: ODS ida y vuelta, como LibreOffice y XLSX") {
     l.poner(0, 3, 1, "5");
     l.combinar(0, 0, 0, 0, 3);                        // A1:D1
     l.combinar(0, 2, 1, 3, 1);                        // B3:B4, la primera vacia
-    std::string ruta = "/tmp/prueba_combinadas.ods", error, aviso;
+    std::string ruta = temporal("prueba_combinadas.ods"), error, aviso;
     CHECK(formatos::guardarOds(l, ruta, error));
     Libro r;
     CHECK(formatos::abrirOds(ruta, r, error, aviso));
@@ -236,7 +236,7 @@ PRUEBA("celdas combinadas: ODS ida y vuelta, como LibreOffice y XLSX") {
         "<table:table-row><table:covered-table-cell table:number-columns-repeated=\"2\"/><table:table-cell office:value-type=\"float\" office:value=\"7\"><text:p>7</text:p></table:table-cell></table:table-row>"
         "<table:table-row><table:table-cell table:number-columns-spanned=\"999999\" table:number-rows-spanned=\"999999\"/></table:table-row>"
         "</table:table></office:spreadsheet></office:body></office:document-content>";
-    CHECK(archivo::escribir(ruta = "/tmp/prueba_combinadas_lo.ods",
+    CHECK(archivo::escribir(ruta = temporal("prueba_combinadas_lo.ods"),
                             zip::crear({{"mimetype", "application/vnd.oasis.opendocument.spreadsheet", false}, {"content.xml", content, true}})));
     Libro lo;
     CHECK(formatos::abrirOds(ruta, lo, error, aviso));
@@ -250,7 +250,7 @@ PRUEBA("celdas combinadas: ODS ida y vuelta, como LibreOffice y XLSX") {
     std::string rels = "<Relationships><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/></Relationships>";
     std::string s1 = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>t</t></is></c></row></sheetData>"
                      "<mergeCells count=\"3\"><mergeCell ref=\"A1:C1\"/><mergeCell ref=\"E5:D2\"/><mergeCell ref=\"basura\"/></mergeCells></worksheet>";
-    CHECK(archivo::escribir(ruta = "/tmp/prueba_combinadas.xlsx",
+    CHECK(archivo::escribir(ruta = temporal("prueba_combinadas.xlsx"),
                             zip::crear({{"xl/workbook.xml", wb, true}, {"xl/_rels/workbook.xml.rels", rels, true}, {"xl/worksheets/sheet1.xml", s1, true}})));
     Libro x;
     CHECK(formatos::abrirXlsx(ruta, x, error, aviso));
@@ -269,7 +269,7 @@ PRUEBA("primera fila fija: ODS ida y vuelta, settings de LibreOffice y XLSX") {
     l.insertarFilas(h, 3, 1);                          // no se pierde al mover filas
     CHECK(l.filaFija(h));
     CHECK(!l.filaFija(0));
-    std::string ruta = "/tmp/prueba_fija.ods", error, aviso;
+    std::string ruta = temporal("prueba_fija.ods"), error, aviso;
     CHECK(formatos::guardarOds(l, ruta, error));
     Libro r;
     CHECK(formatos::abrirOds(ruta, r, error, aviso));
@@ -293,7 +293,7 @@ PRUEBA("primera fila fija: ODS ida y vuelta, settings de LibreOffice y XLSX") {
         "<config:config-item config:name=\"VerticalSplitPosition\" config:type=\"int\">1</config:config-item></config:config-item-map-entry>"
         "</config:config-item-map-named></config:config-item-map-entry></config:config-item-map-indexed>"
         "</config:config-item-set></office:settings></office:document-settings>";
-    CHECK(archivo::escribir(ruta = "/tmp/prueba_fija_lo.ods",
+    CHECK(archivo::escribir(ruta = temporal("prueba_fija_lo.ods"),
                             zip::crear({{"mimetype", "application/vnd.oasis.opendocument.spreadsheet", false},
                                         {"content.xml", content, true}, {"settings.xml", ajustes, true}})));
     Libro lo;
@@ -308,7 +308,7 @@ PRUEBA("primera fila fija: ODS ida y vuelta, settings de LibreOffice y XLSX") {
     std::string s1 = "<worksheet><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/>"
                      "</sheetView></sheetViews><sheetData/></worksheet>";
     std::string s2 = "<worksheet><sheetViews><sheetView><pane ySplit=\"1\" state=\"split\"/></sheetView></sheetViews><sheetData/></worksheet>";
-    CHECK(archivo::escribir(ruta = "/tmp/prueba_fija.xlsx",
+    CHECK(archivo::escribir(ruta = temporal("prueba_fija.xlsx"),
                             zip::crear({{"xl/workbook.xml", wb, true}, {"xl/_rels/workbook.xml.rels", rels, true},
                                         {"xl/worksheets/sheet1.xml", s1, true}, {"xl/worksheets/sheet2.xml", s2, true}})));
     Libro x;

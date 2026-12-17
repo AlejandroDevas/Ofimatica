@@ -7,8 +7,10 @@
 #include "archivo.h"
 #include "estilo.h"
 #include "medicion.h"
+#include "plataforma.h"
 
 int main(int argc, char** argv) {
+    plataforma::argumentosUtf8(argc, argv);
     // mi_ofimatica_presenta --pdf entrada.(odp|pptx) salida.pdf  (sin ventana)
     if (argc == 4 && std::strcmp(argv[1], "--pdf") == 0) {
         fl_register_images();

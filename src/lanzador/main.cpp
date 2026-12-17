@@ -3,10 +3,9 @@
 //
 //   mi_ofimatica                 muestra la pantalla de inicio
 //   mi_ofimatica archivo.ods     abre el archivo con el programa que corresponde
-#include <climits>
 #include <cstdio>
 #include <string>
-#include <unistd.h>
+#include <vector>
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
@@ -19,19 +18,14 @@
 #include "config.h"
 #include "estilo.h"
 #include "medicion.h"
+#include "plataforma.h"
 
 namespace {
 
 // gris fijo: FL_DARK3 se aclara cuando el tema cambia el color de fondo
 const Fl_Color GRIS = 0x60606000;
 
-std::string dirPropio() {
-    char buf[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
-    if (n <= 0) return "";
-    buf[n] = 0;
-    return archivo::directorio(buf);
-}
+std::string dirPropio() { return archivo::directorio(plataforma::rutaEjecutable()); }
 
 // Que programa abre cada extension.
 const char* programaPara(const std::string& ruta) {
@@ -43,11 +37,17 @@ const char* programaPara(const std::string& ruta) {
 
 // Reemplaza este proceso por el programa (primero el de la misma carpeta, luego el PATH).
 void ejecutar(const char* programa, const std::string& ruta) {
-    std::string junto = dirPropio() + "/" + programa;
-    const char* args[3] = {programa, ruta.empty() ? nullptr : ruta.c_str(), nullptr};
+#ifdef _WIN32
+    std::string exe = std::string(programa) + ".exe";
+#else
+    std::string exe = programa;
+#endif
+    std::string junto = dirPropio() + "/" + exe;
+    std::vector<std::string> args = {exe};
+    if (!ruta.empty()) args.push_back(ruta);
     Fl::flush();
-    if (access(junto.c_str(), X_OK) == 0) execv(junto.c_str(), const_cast<char* const*>(args));
-    execvp(programa, const_cast<char* const*>(args));
+    if (archivo::existe(junto)) plataforma::reemplazarPor(junto, args);
+    plataforma::reemplazarPor(exe, args);
     fl_alert("No se encontró el programa %s.", programa);
 }
 
@@ -97,6 +97,7 @@ std::vector<std::string> recientes;
 }  // namespace
 
 int main(int argc, char** argv) {
+    plataforma::argumentosUtf8(argc, argv);
     if (argc > 1 && argv[argc - 1][0] != '-') {   // abrir un archivo: ir directo al programa
         std::string ruta = argv[argc - 1];
         ejecutar(programaPara(ruta), ruta);

@@ -12,6 +12,10 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "../src/comun/plataforma.h"
+
+// Archivo en la carpeta temporal (/tmp en Linux, %TEMP% en Windows).
+inline std::string temporal(const std::string& nombre) { return plataforma::dirTemporal() + "/" + nombre; }
 
 namespace prueba {
 

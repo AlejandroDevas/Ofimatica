@@ -21,9 +21,34 @@ FLTK_CONFIG ?= $(if $(wildcard terceros/fltk/bin/fltk-config),terceros/fltk/bin/
 # De fltk-config solo tomamos rutas y definiciones: sus otras banderas son las
 # de compilacion de la distro (-g, -flto...) e inflan los binarios.
 FLTK_CXX := $(filter -I% -D%,$(shell $(FLTK_CONFIG) --use-images --cxxflags))
-CXXFLAGS  = -std=c++17 -march=x86-64 -mtune=generic $(OPT) -Wall -Wextra -MMD -MP -Isrc/comun $(FLTK_CXX)
+# En PC, codigo para cualquier x86-64 (ver arriba); en ARM, el de la arquitectura.
+ARQ      := $(shell $(CXX) -dumpmachine)
+MARCH     = $(if $(findstring x86_64,$(ARQ)),-march=x86-64 -mtune=generic,)
+CXXFLAGS  = -std=c++17 $(MARCH) $(OPT) -Wall -Wextra -MMD -MP -Isrc/comun $(FLTK_CXX) $(CXX_PLATAFORMA)
 LDFLAGS  ?= -s -Wl,--as-needed
-LIBS      = $(shell $(FLTK_CONFIG) --use-images --ldflags) -ljpeg -lz -ldl
+
+ifeq ($(OS),Windows_NT)
+# Windows (MSYS2, UCRT64 o CLANGARM64): un .exe por programa, sin DLL de FLTK,
+# libjpeg ni zlib (todo estatico).
+EXE             = .exe
+CXX_PLATAFORMA  = -D_USE_MATH_DEFINES
+LIBS            = $(shell $(FLTK_CONFIG) --use-images --ldstaticflags) -ljpeg -lz -static
+LIBS_PRUEBAS    = -ljpeg -lz -lshell32 -static
+# icono y version de cada .exe
+RES_LANZADOR    = datos/windows/lanzador.o
+RES_TEXTO       = datos/windows/texto.o
+RES_CALC        = datos/windows/calc.o
+RES_PRESENTA    = datos/windows/presenta.o
+VER_PARTES      = $(subst ., ,$(VERSION))
+datos/windows/%.o: datos/windows/%.rc $(wildcard datos/windows/*.ico)
+	windres --codepage=65001 -I datos/windows -DVER_MAYOR=$(word 1,$(VER_PARTES)) \
+		-DVER_MENOR=$(word 2,$(VER_PARTES)) -DVER_PARCHE=$(word 3,$(VER_PARTES)) $< -o $@
+else
+EXE             =
+CXX_PLATAFORMA  =
+LIBS            = $(shell $(FLTK_CONFIG) --use-images --ldflags) -ljpeg -lz -ldl
+LIBS_PRUEBAS    = -ljpeg -lz -ldl
+endif
 
 # Codigo compartido por todos los modulos (biblioteca estatica: cada programa
 # solo enlaza los objetos que usa).
@@ -51,34 +76,34 @@ MODELOS     = src/calc/formula.o src/calc/libro.o src/calc/ods.o src/calc/xlsx.o
 OBJETOS   = $(OBJ_COMUN) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(OBJ_LANZADOR) $(OBJ_PRUEBAS) tools/muestras.o
 DEPS      = $(OBJETOS:.o=.d)
 
-PROGRAMAS = mi_ofimatica mi_ofimatica_texto mi_ofimatica_calc mi_ofimatica_presenta
+PROGRAMAS = mi_ofimatica$(EXE) mi_ofimatica_texto$(EXE) mi_ofimatica_calc$(EXE) mi_ofimatica_presenta$(EXE)
 
 all: $(PROGRAMAS)
 
 $(LIBCOMUN): $(OBJ_COMUN)
 	ar rcs $@ $^
 
-mi_ofimatica: $(OBJ_LANZADOR) $(LIBCOMUN)
+mi_ofimatica$(EXE): $(OBJ_LANZADOR) $(RES_LANZADOR) $(LIBCOMUN)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
 
-mi_ofimatica_texto: $(OBJ_TEXTO) $(LIBCOMUN)
+mi_ofimatica_texto$(EXE): $(OBJ_TEXTO) $(RES_TEXTO) $(LIBCOMUN)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
 
-mi_ofimatica_calc: $(OBJ_CALC) $(LIBCOMUN)
+mi_ofimatica_calc$(EXE): $(OBJ_CALC) $(RES_CALC) $(LIBCOMUN)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
 
-mi_ofimatica_presenta: $(OBJ_PRESENTA) $(LIBCOMUN)
+mi_ofimatica_presenta$(EXE): $(OBJ_PRESENTA) $(RES_PRESENTA) $(LIBCOMUN)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
 
-tests/bin/pruebas: $(OBJ_PRUEBAS) $(MODELOS) $(LIBCOMUN)
+tests/bin/pruebas$(EXE): $(OBJ_PRUEBAS) $(MODELOS) $(LIBCOMUN)
 	@mkdir -p tests/bin
-	$(CXX) $(LDFLAGS) -o $@ $^ -ljpeg -lz
+	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS_PRUEBAS)
 
-tools/muestras: tools/muestras.o $(MODELOS) $(LIBCOMUN)
-	$(CXX) $(LDFLAGS) -o $@ $^ -ljpeg -lz
+tools/muestras$(EXE): tools/muestras.o $(MODELOS) $(LIBCOMUN)
+	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS_PRUEBAS)
 
-test: tests/bin/pruebas
-	./tests/bin/pruebas
+test: tests/bin/pruebas$(EXE)
+	./tests/bin/pruebas$(EXE)
 
 # Compila todo de nuevo en un solo paso, sin tocar los .o normales.
 SAN = -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1
@@ -93,12 +118,12 @@ asan:
 	@$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	rm -f $(OBJETOS) $(DEPS) $(LIBCOMUN) $(PROGRAMAS) tests/bin/pruebas tests/bin/pruebas_asan tools/muestras
+	rm -f $(OBJETOS) $(DEPS) $(LIBCOMUN) datos/windows/*.o $(PROGRAMAS) tests/bin/pruebas$(EXE) tests/bin/pruebas_asan tools/muestras$(EXE)
 	rm -rf dist/estatico
 
 # ---- instalacion y paquetes -------------------------------------------------
 
-VERSION ?= 0.5.0
+VERSION ?= 0.9.0
 PREFIX  ?= /usr/local
 BINDIR   = $(DESTDIR)$(PREFIX)/bin
 APPDIR   = $(DESTDIR)$(PREFIX)/share/applications

@@ -1,9 +1,9 @@
 #include "corrector.h"
-#include <dlfcn.h>
 #include <cctype>
 #include <cstring>
 #include <vector>
 #include "archivo.h"
+#include "plataforma.h"
 
 namespace corrector {
 
@@ -68,7 +68,7 @@ void palabras(const std::string& t, const std::function<void(size_t, size_t)>& f
 
 Hunspell::~Hunspell() {
     descargar();
-    if (biblioteca_) dlclose(biblioteca_);
+    plataforma::cerrarBiblioteca(biblioteca_);
 }
 
 void Hunspell::descargar() {
@@ -80,34 +80,46 @@ void Hunspell::descargar() {
 bool Hunspell::cargar(const std::string& preferido, std::string& error) {
     if (manejador_) return true;
     if (!biblioteca_) {
-        for (const char* n : {"libhunspell-1.7.so.0", "libhunspell-1.7.so", "libhunspell.so", "libhunspell-1.6.so.0"}) {
-            biblioteca_ = dlopen(n, RTLD_NOW | RTLD_LOCAL);
+#ifdef _WIN32
+        // junto al programa (el instalador de Windows la trae)
+        std::string junto = archivo::directorio(plataforma::rutaEjecutable()) + "/";
+        for (std::string n : {junto + "libhunspell-1.7-0.dll", std::string("libhunspell-1.7-0.dll")}) {
+            biblioteca_ = plataforma::abrirBiblioteca(n.c_str());
             if (biblioteca_) break;
         }
+#else
+        for (const char* n : {"libhunspell-1.7.so.0", "libhunspell-1.7.so", "libhunspell.so", "libhunspell-1.6.so.0"}) {
+            biblioteca_ = plataforma::abrirBiblioteca(n);
+            if (biblioteca_) break;
+        }
+#endif
         if (!biblioteca_) {
             error = "No está instalado el corrector Hunspell.\n"
                     "En Arch: sudo pacman -S hunspell hunspell-es_mx\n"
                     "En Debian/Ubuntu: sudo apt install libhunspell-1.7-0 hunspell-es";
             return false;
         }
-        crear_ = reinterpret_cast<void* (*)(const char*, const char*)>(dlsym(biblioteca_, "Hunspell_create"));
-        revisar_ = reinterpret_cast<int (*)(void*, const char*)>(dlsym(biblioteca_, "Hunspell_spell"));
-        destruir_ = reinterpret_cast<void (*)(void*)>(dlsym(biblioteca_, "Hunspell_destroy"));
+        crear_ = reinterpret_cast<void* (*)(const char*, const char*)>(plataforma::simbolo(biblioteca_, "Hunspell_create"));
+        revisar_ = reinterpret_cast<int (*)(void*, const char*)>(plataforma::simbolo(biblioteca_, "Hunspell_spell"));
+        destruir_ = reinterpret_cast<void (*)(void*)>(plataforma::simbolo(biblioteca_, "Hunspell_destroy"));
         if (!crear_ || !revisar_ || !destruir_) {
             error = "La biblioteca Hunspell instalada no es compatible.";
-            dlclose(biblioteca_);
+            plataforma::cerrarBiblioteca(biblioteca_);
             biblioteca_ = nullptr;
             return false;
         }
     }
-    auto codificacion = reinterpret_cast<char* (*)(void*)>(dlsym(biblioteca_, "Hunspell_get_dic_encoding"));
+    auto codificacion = reinterpret_cast<char* (*)(void*)>(plataforma::simbolo(biblioteca_, "Hunspell_get_dic_encoding"));
     // el preferido, o el primero en español (es_any es el "español general" de LibreOffice)
+    // la carpeta "diccionarios" junto al programa (paquetes portables y Windows) y las del sistema
+    std::vector<std::string> carpetas = {archivo::directorio(plataforma::rutaEjecutable()) + "/diccionarios/",
+                                         "/usr/share/hunspell/", "/usr/share/myspell/dicts/", "/usr/share/myspell/"};
     std::vector<std::string> candidatos;
     if (!preferido.empty()) candidatos.push_back(preferido);
     for (const char* d : {"es_MX", "es_ES", "es_AR", "es_CO", "es_CL", "es_US", "es_any", "es"}) candidatos.push_back(d);
     for (const std::string& d : candidatos) {
-        for (const char* dir : {"/usr/share/hunspell/", "/usr/share/myspell/dicts/", "/usr/share/myspell/"}) {
-            std::string base = std::string(dir) + d;
+        for (const std::string& dir : carpetas) {
+            std::string base = dir + d;
             if (!archivo::existe(base + ".aff") || !archivo::existe(base + ".dic")) continue;
             manejador_ = crear_((base + ".aff").c_str(), (base + ".dic").c_str());
             if (!manejador_) continue;

@@ -27,7 +27,7 @@ struct Azar {   // determinista: el mismo fallo se repite en cada corrida
 };
 
 using Abridor = std::function<bool(const std::string& ruta, std::string& error)>;
-const std::string RUTA = "/tmp/prueba_ofimatica_dañado";
+const std::string RUTA = temporal("prueba_ofimatica_dañado");
 
 int abrirTodo(const Abridor& abrir, const std::string& bytes) {
     archivo::escribir(RUTA, bytes);
@@ -99,8 +99,8 @@ PRUEBA("robustez: ODT y DOCX dañados") {
     d.agregar("negrita\n", estilo::NORMAL, estilo::NEGRITA);
     d.agregar("• una viñeta\n", estilo::NORMAL, estilo::CURSIVA);
     std::string err;
-    CHECK(formatos::guardarOdt(d, "/tmp/r.odt", err));
-    maltratar("odt", bytesDe("/tmp/r.odt"), [](const std::string& r, std::string& e) { DocTexto x; return formatos::abrirOdt(r, x, e); });
+    CHECK(formatos::guardarOdt(d, temporal("r.odt"), err));
+    maltratar("odt", bytesDe(temporal("r.odt")), [](const std::string& r, std::string& e) { DocTexto x; return formatos::abrirOdt(r, x, e); });
 
     std::string doc = "<w:document><w:body><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Hola</w:t></w:r></w:p>"
                       "<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space=\"preserve\">mundo </w:t></w:r><w:r><w:tab/><w:t>fin</w:t></w:r></w:p></w:body></w:document>";
@@ -118,8 +118,8 @@ PRUEBA("robustez: ODS y XLSX dañados") {
     int h = l.agregarHoja("Otra");
     l.poner(h, 0, 0, "=Hoja1!B3");
     std::string err;
-    CHECK(formatos::guardarOds(l, "/tmp/r.ods", err));
-    maltratar("ods", bytesDe("/tmp/r.ods"), [](const std::string& r, std::string& e) { Libro x; std::string a; return formatos::abrirOds(r, x, e, a); });
+    CHECK(formatos::guardarOds(l, temporal("r.ods"), err));
+    maltratar("ods", bytesDe(temporal("r.ods")), [](const std::string& r, std::string& e) { Libro x; std::string a; return formatos::abrirOds(r, x, e, a); });
 
     std::string wb = "<workbook><sheets><sheet name=\"H\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
     std::string rels = "<Relationships><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/></Relationships>";
@@ -142,8 +142,8 @@ PRUEBA("robustez: ODP dañado") {
     d.cajas[1].imagen = p.agregarImagen(std::string("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x10\0\0\0\x10", 24), "png");
     p.diapositivas.push_back(d);
     std::string err;
-    CHECK(formatos::guardarOdp(p, "/tmp/r.odp", err));
-    maltratar("odp", bytesDe("/tmp/r.odp"), [](const std::string& r, std::string& e) { Presentacion x; return formatos::abrirOdp(r, x, e); });
+    CHECK(formatos::guardarOdp(p, temporal("r.odp"), err));
+    maltratar("odp", bytesDe(temporal("r.odp")), [](const std::string& r, std::string& e) { Presentacion x; return formatos::abrirOdp(r, x, e); });
 }
 
 PRUEBA("robustez: bombas ZIP y tamaños falsos") {

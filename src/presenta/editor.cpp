@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "plataforma.h"
 #include "superficie_pdf.h"
 #include "estilo.h"
 #include "imagen_info.h"
@@ -6,7 +7,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <unistd.h>
 #include <FL/Fl.H>
 #include <FL/Fl_File_Chooser.H>
 #include <FL/Fl_Image_Surface.H>
@@ -548,7 +548,7 @@ bool reducirEnMemoria(std::string& bytes, const std::string& ext) {
         const unsigned char* px = reinterpret_cast<const unsigned char*>(rgb->data()[0]);
         if (!jpeg::codificar(px, rgb->w(), rgb->h(), rgb->d(), rgb->ld(), 85, nuevos)) return false;
     } else {
-        std::string tmp = archivo::dirDatos() + "/imagen-" + std::to_string(getpid()) + ".png";
+        std::string tmp = archivo::dirDatos() + "/imagen-" + std::to_string(plataforma::pid()) + ".png";
         archivo::crearDirectorios(archivo::dirDatos());
         if (fl_write_png(tmp.c_str(), rgb) == 0) archivo::leer(tmp, nuevos);
         archivo::borrar(tmp);
@@ -921,7 +921,7 @@ void EditorPresenta::insertarImagen() {
             if (jpeg::codificar(px, rgb->w(), rgb->h(), rgb->d(), rgb->ld(), 85, bytes)) ext = "jpg";
         }
         if (bytes.empty()) {
-            std::string tmp = archivo::dirDatos() + "/imagen-" + std::to_string(getpid()) + ".png";
+            std::string tmp = archivo::dirDatos() + "/imagen-" + std::to_string(plataforma::pid()) + ".png";
             archivo::crearDirectorios(archivo::dirDatos());
             if (rgb && fl_write_png(tmp.c_str(), rgb) == 0) archivo::leer(tmp, bytes);
             archivo::borrar(tmp);

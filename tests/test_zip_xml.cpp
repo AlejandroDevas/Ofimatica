@@ -38,7 +38,7 @@ PRUEBA("zip: rechaza basura") {
 
 PRUEBA("zip: lo lee unzip del sistema") {
     if (std::system("command -v unzip >/dev/null 2>&1") != 0) return;   // sin unzip: se omite
-    std::string r = "/tmp/mi_ofimatica_prueba.zip";
+    std::string r = temporal("mi_ofimatica_prueba.zip");
     archivo::escribir(r, zip::crear({{"a.txt", std::string(1000, 'x'), true}, {"b.txt", "hola", true}}));
     CHECK_EQ(std::system(("unzip -tq " + r + " >/dev/null").c_str()), 0);
     archivo::borrar(r);
