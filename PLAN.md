@@ -124,12 +124,12 @@ Funciones:
 - [x] Prueba de rendimiento: 10 000 filas con fórmulas en cadena deben recalcular en menos de 100 ms en la ASUS.
 
 ### Fase 3: Presentaciones (4–5 semanas)
-- [ ] Modelo `Presentacion`: lista de diapositivas, cada una con cuadros de texto e imágenes.
-- [ ] Plantillas fijas: título; título y viñetas; título e imagen; dos columnas. Sin animaciones.
-- [ ] Editor con miniaturas a la izquierda y la diapositiva al centro, que quepa en 1024×600.
-- [ ] Modo presentación a pantalla completa (flechas, espacio, Esc) con un fondo pre-renderizado.
-- [ ] Imágenes PNG/JPEG con `Fl_PNG_Image`/`Fl_JPEG_Image`, **reducidas al tamaño de la pantalla al insertarlas**: una foto de 12 MP ocupa unos 48 MB en RAM.
-- [ ] Guardar y abrir **ODP** (subconjunto) y exportar a PDF.
+- [x] Modelo `Presentacion`: lista de diapositivas, cada una con cuadros de texto e imágenes.
+- [x] Plantillas fijas: título; título y viñetas; título e imagen; dos columnas. Sin animaciones.
+- [x] Editor con miniaturas a la izquierda y la diapositiva al centro, que quepa en 1024×600.
+- [x] Modo presentación a pantalla completa (flechas, espacio, Esc) con un fondo pre-renderizado.
+- [x] Imágenes PNG/JPEG con `Fl_PNG_Image`/`Fl_JPEG_Image`, **reducidas al tamaño de la pantalla al insertarlas**: una foto de 12 MP ocupa unos 48 MB en RAM.
+- [x] Guardar y abrir **ODP** (subconjunto) y exportar a PDF.
 
 ### Fase 4: Integración y distribución (2–3 semanas)
 - [ ] Lanzador `mi_ofimatica` con pantalla de inicio (Nuevo documento / hoja / presentación, y recientes).

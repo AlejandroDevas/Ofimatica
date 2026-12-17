@@ -1,0 +1,806 @@
+#include "editor.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <unistd.h>
+#include <FL/Fl.H>
+#include <FL/Fl_File_Chooser.H>
+#include <FL/Fl_Image_Surface.H>
+#include <FL/Fl_PDF_File_Surface.H>
+#include <FL/Fl_PNG_Image.H>
+#include <FL/Fl_Shared_Image.H>
+#include <FL/fl_ask.H>
+#include <FL/fl_draw.H>
+#include "archivo.h"
+#include "config.h"
+#include "formatos_presenta.h"
+
+namespace {
+const int ALTO_MENU = 25;
+const int ANCHO_MINIATURAS = 190;
+const int ASA = 8;
+const int MAX_ANCHO_IMAGEN = 1366;   // las imagenes se guardan reducidas a esto
+const int MAX_ALTO_IMAGEN = 768;
+const size_t MAX_DESHACER = 50;
+EditorPresenta* deMenu(void* v) { return static_cast<EditorPresenta*>(v); }
+}
+
+// ---- Miniaturas ------------------------------------------------------------------------
+
+Miniaturas::Miniaturas(int x, int y, int w, int h, Presentacion* p, Dibujante* d)
+    : Fl_Widget(x, y, w, h), p_(p), dib_(d) {}
+
+int Miniaturas::altoItem() const { return (w() - 30) * 9 / 16 + 14; }
+
+void Miniaturas::invalidar(int i) {
+    if (i < 0) cache_.clear();
+    else if (i < static_cast<int>(cache_.size())) cache_[i].reset();
+    cache_.resize(p_->diapositivas.size());
+    actualizarBarra();
+    redraw();
+}
+
+void Miniaturas::desplazar(int v) {
+    desplazamiento_ = v;
+    actualizarBarra();
+    redraw();
+}
+
+void Miniaturas::actualizarBarra() {
+    if (!barra) return;
+    int total = static_cast<int>(p_->diapositivas.size()) * altoItem() + 8;
+    desplazamiento_ = std::max(0, std::min(desplazamiento_, total - h()));
+    barra->value(desplazamiento_, h(), 0, std::max(total, h()));
+}
+
+void Miniaturas::asegurarVisible(int i) {
+    int y0 = i * altoItem(), y1 = y0 + altoItem() + 8;
+    if (y0 < desplazamiento_) desplazamiento_ = y0;
+    else if (y1 > desplazamiento_ + h()) desplazamiento_ = y1 - h();
+    actualizarBarra();
+    redraw();
+}
+
+void Miniaturas::draw() {
+    fl_push_clip(x(), y(), w(), h());
+    fl_color(fl_rgb_color(225, 225, 225));
+    fl_rectf(x(), y(), w(), h());
+    cache_.resize(p_->diapositivas.size());
+    int ancho = w() - 30, alto = ancho * 9 / 16;
+    for (int i = 0; i < static_cast<int>(p_->diapositivas.size()); i++) {
+        int yy = y() + 6 + i * altoItem() - desplazamiento_;
+        if (yy + altoItem() < y() || yy > y() + h()) continue;
+        if (!cache_[i]) {
+            // se dibuja al doble y se reduce: el texto chico queda mas legible
+            Fl_Image_Surface sup(ancho, alto);
+            Fl_Surface_Device::push_current(&sup);
+            dib_->dibujar(p_->diapositivas[i], 0, 0, ancho, alto);
+            Fl_Surface_Device::pop_current();
+            cache_[i].reset(sup.image());
+        }
+        int xx = x() + 24;
+        if (i == actual) {
+            fl_color(FL_SELECTION_COLOR);
+            fl_rectf(xx - 4, yy - 4, ancho + 8, alto + 8);
+        }
+        cache_[i]->draw(xx, yy);
+        fl_color(FL_DARK3);
+        fl_rect(xx, yy, ancho, alto);
+        fl_color(FL_BLACK);
+        fl_font(FL_HELVETICA, 11);
+        fl_draw(std::to_string(i + 1).c_str(), x() + 2, yy, 18, 14, FL_ALIGN_RIGHT);
+    }
+    fl_pop_clip();
+}
+
+int Miniaturas::handle(int e) {
+    switch (e) {
+        case FL_PUSH: {
+            int i = (Fl::event_y() - y() - 2 + desplazamiento_) / altoItem();
+            if (i >= 0 && i < static_cast<int>(p_->diapositivas.size()) && alElegir) alElegir(i);
+            return 1;
+        }
+        case FL_MOUSEWHEEL:
+            desplazamiento_ += Fl::event_dy() * altoItem() / 2;
+            actualizarBarra();
+            redraw();
+            return 1;
+    }
+    return Fl_Widget::handle(e);
+}
+
+// ---- EntradaCaja ------------------------------------------------------------------------
+
+int EntradaCaja::handle(int e) {
+    if (e == FL_KEYBOARD && Fl::event_key() == FL_Escape) {
+        if (alTerminar) alTerminar();
+        return 1;
+    }
+    if (e == FL_UNFOCUS) {
+        int r = Fl_Multiline_Input::handle(e);
+        if (alTerminar) alTerminar();
+        return r;
+    }
+    return Fl_Multiline_Input::handle(e);
+}
+
+// ---- VistaDiapo ----------------------------------------------------------------------------
+
+VistaDiapo::VistaDiapo(int x, int y, int w, int h, EditorPresenta* ed) : Fl_Widget(x, y, w, h), ed_(ed) {}
+
+void VistaDiapo::areaDiapo(int& x, int& y, int& w, int& h) const {
+    Dibujante::ajustar(this->x() + 16, this->y() + 16, this->w() - 32, this->h() - 32, x, y, w, h);
+}
+
+double VistaDiapo::escala() const {
+    int x, y, w, h;
+    areaDiapo(x, y, w, h);
+    return static_cast<double>(w) / Presentacion::ANCHO;
+}
+
+void VistaDiapo::rectPantalla(const Caja& c, int& x, int& y, int& w, int& h) const {
+    int ax, ay, aw, ah;
+    areaDiapo(ax, ay, aw, ah);
+    double e = escala();
+    x = ax + static_cast<int>(std::lround(c.x * e));
+    y = ay + static_cast<int>(std::lround(c.y * e));
+    w = static_cast<int>(std::lround(c.w * e));
+    h = static_cast<int>(std::lround(c.h * e));
+}
+
+void VistaDiapo::draw() {
+    fl_color(fl_rgb_color(160, 160, 160));
+    fl_rectf(x(), y(), w(), h());
+    int ax, ay, aw, ah;
+    areaDiapo(ax, ay, aw, ah);
+    fl_color(fl_rgb_color(110, 110, 110));
+    fl_rectf(ax + 4, ay + 4, aw, ah);   // sombra
+    fl_push_clip(ax, ay, aw, ah);
+    ed_->dib_.dibujar(ed_->diapo(), ax, ay, aw, ah, true);
+    fl_pop_clip();
+    const auto& cajas = ed_->diapo().cajas;
+    if (seleccion >= 0 && seleccion < static_cast<int>(cajas.size())) {
+        int cx, cy, cw, ch;
+        rectPantalla(cajas[seleccion], cx, cy, cw, ch);
+        fl_color(FL_SELECTION_COLOR);
+        fl_rect(cx - 1, cy - 1, cw + 2, ch + 2);
+        fl_rect(cx - 2, cy - 2, cw + 4, ch + 4);
+        fl_rectf(cx + cw - ASA / 2, cy + ch - ASA / 2, ASA, ASA);
+    }
+}
+
+int VistaDiapo::cuadroEn(int ex, int ey) const {
+    const auto& cajas = ed_->diapo().cajas;
+    for (int i = static_cast<int>(cajas.size()) - 1; i >= 0; i--) {   // el de arriba primero
+        int x, y, w, h;
+        rectPantalla(cajas[i], x, y, w, h);
+        if (ex >= x && ex < x + w && ey >= y && ey < y + h) return i;
+    }
+    return -1;
+}
+
+bool VistaDiapo::sobreAsa(int ex, int ey) const {
+    const auto& cajas = ed_->diapo().cajas;
+    if (seleccion < 0 || seleccion >= static_cast<int>(cajas.size())) return false;
+    int x, y, w, h;
+    rectPantalla(cajas[seleccion], x, y, w, h);
+    return std::abs(ex - (x + w)) <= ASA && std::abs(ey - (y + h)) <= ASA;
+}
+
+int VistaDiapo::handle(int e) {
+    auto& cajas = ed_->diapo().cajas;
+    switch (e) {
+        case FL_FOCUS:
+        case FL_UNFOCUS:
+            return 1;
+        case FL_ENTER:
+            return 1;
+        case FL_MOVE:
+            fl_cursor(sobreAsa(Fl::event_x(), Fl::event_y()) ? FL_CURSOR_NWSE
+                      : (cuadroEn(Fl::event_x(), Fl::event_y()) >= 0 ? FL_CURSOR_MOVE : FL_CURSOR_DEFAULT));
+            return 1;
+        case FL_LEAVE:
+            fl_cursor(FL_CURSOR_DEFAULT);
+            return 1;
+        case FL_PUSH: {
+            Fl::focus(this);
+            ed_->terminarEdicion();
+            int ex = Fl::event_x(), ey = Fl::event_y();
+            if (sobreAsa(ex, ey)) arrastre_ = REDIMENSIONAR;
+            else {
+                seleccion = cuadroEn(ex, ey);
+                arrastre_ = seleccion >= 0 ? MOVER : NADA;
+            }
+            if (seleccion >= 0) {
+                original_ = cajas[seleccion];
+                if (Fl::event_clicks() > 0 && cajas[seleccion].tipo == Caja::TEXTO) {
+                    arrastre_ = NADA;
+                    ed_->editarTexto(seleccion);
+                    return 1;
+                }
+                if (Fl::event_clicks() > 0 && cajas[seleccion].tipo == Caja::IMAGEN) {
+                    arrastre_ = NADA;
+                    ed_->insertarImagen();
+                    return 1;
+                }
+            }
+            ox_ = ex;
+            oy_ = ey;
+            huboCambio_ = false;
+            redraw();
+            return 1;
+        }
+        case FL_DRAG: {
+            if (arrastre_ == NADA || seleccion < 0) return 1;
+            double es = escala();
+            int dx = static_cast<int>(std::lround((Fl::event_x() - ox_) / es));
+            int dy = static_cast<int>(std::lround((Fl::event_y() - oy_) / es));
+            if (!huboCambio_ && std::abs(Fl::event_x() - ox_) + std::abs(Fl::event_y() - oy_) < 3) return 1;
+            if (!huboCambio_) {
+                // el estado para deshacer se guarda una vez, con el cuadro como estaba
+                Caja ahora = cajas[seleccion];
+                cajas[seleccion] = original_;
+                ed_->guardarEstado();
+                cajas[seleccion] = ahora;
+                huboCambio_ = true;
+            }
+            Caja& c = cajas[seleccion];
+            if (arrastre_ == MOVER) {
+                c.x = std::max(-original_.w / 2, std::min(Presentacion::ANCHO - original_.w / 2, original_.x + dx));
+                c.y = std::max(-original_.h / 2, std::min(Presentacion::ALTO - original_.h / 2, original_.y + dy));
+            } else {
+                c.w = std::max(40, original_.w + dx);
+                c.h = std::max(30, original_.h + dy);
+            }
+            redraw();
+            return 1;
+        }
+        case FL_RELEASE:
+            if (huboCambio_) ed_->cambio();
+            arrastre_ = NADA;
+            return 1;
+        case FL_KEYBOARD: {
+            if (Fl::event_state(FL_CTRL | FL_ALT | FL_META)) return 0;
+            int k = Fl::event_key();
+            if (seleccion >= 0 && (k == FL_Delete || k == FL_BackSpace)) { ed_->eliminarCuadro(); return 1; }
+            if (seleccion >= 0 && (k == FL_Enter || k == FL_F + 2) && cajas[seleccion].tipo == Caja::TEXTO) {
+                ed_->editarTexto(seleccion);
+                return 1;
+            }
+            if (k == FL_Escape) { seleccion = -1; redraw(); return 1; }
+            if (k == FL_Tab && !cajas.empty()) {   // pasar de un cuadro a otro con el teclado
+                seleccion = (seleccion + 1) % static_cast<int>(cajas.size());
+                redraw();
+                return 1;
+            }
+            if (seleccion >= 0 && (k == FL_Left || k == FL_Right || k == FL_Up || k == FL_Down)) {
+                int paso = Fl::event_shift() ? 50 : 10;
+                ed_->guardarEstado();
+                Caja& c = cajas[seleccion];
+                if (k == FL_Left) c.x -= paso;
+                if (k == FL_Right) c.x += paso;
+                if (k == FL_Up) c.y -= paso;
+                if (k == FL_Down) c.y += paso;
+                ed_->cambio();
+                return 1;
+            }
+            if (k == FL_Page_Down || (seleccion < 0 && k == FL_Down)) { ed_->ir(ed_->actual_ + 1); return 1; }
+            if (k == FL_Page_Up || (seleccion < 0 && k == FL_Up)) { ed_->ir(ed_->actual_ - 1); return 1; }
+            // una tecla imprimible sobre un cuadro de texto elegido empieza a escribir en el
+            const char* t = Fl::event_text();
+            if (seleccion >= 0 && cajas[seleccion].tipo == Caja::TEXTO && Fl::event_length() > 0 &&
+                static_cast<unsigned char>(t[0]) >= 32 && t[0] != 127) {
+                ed_->editarTexto(seleccion);
+                ed_->entrada_->value("");
+                return ed_->entrada_->handle(FL_KEYBOARD);
+            }
+            return 0;
+        }
+    }
+    return Fl_Widget::handle(e);
+}
+
+// ---- Modo presentacion ------------------------------------------------------------------------
+
+namespace {
+
+// Ventana a pantalla completa. La diapositiva siguiente se dibuja de antemano en
+// una imagen, asi el cambio es inmediato aunque tenga fotos.
+class Pantalla : public Fl_Double_Window {
+public:
+    Pantalla(Presentacion* p, int inicio)
+        : Fl_Double_Window(0, 0, Fl::w(), Fl::h(), "Presentación"), p_(p), dib_(p), actual_(inicio) {
+        color(FL_BLACK);
+        end();
+    }
+    ~Pantalla() override { Fl::remove_timeout(cb_preparar, this); }
+
+    void draw() override {
+        fl_color(FL_BLACK);
+        fl_rectf(0, 0, w(), h());
+        int x, y, ww, hh;
+        Dibujante::ajustar(0, 0, w(), h(), x, y, ww, hh);
+        if (listo_ && listoIndice_ == actual_ && listoW_ == ww) listo_->draw(x, y);
+        else dib_.dibujar(p_->diapositivas[actual_], x, y, ww, hh);
+        // preparar la siguiente cuando no haya nada que hacer
+        Fl::remove_timeout(cb_preparar, this);
+        Fl::add_timeout(0.05, cb_preparar, this);
+    }
+
+    int handle(int e) override {
+        int n = static_cast<int>(p_->diapositivas.size());
+        if (e == FL_FOCUS || e == FL_UNFOCUS) return 1;   // acepta el foco: las teclas vienen aqui
+        if (e == FL_KEYBOARD) {
+            switch (Fl::event_key()) {
+                case FL_Escape: hide(); return 1;
+                case FL_Right: case FL_Down: case FL_Page_Down: case ' ': case FL_Enter:
+                    if (actual_ + 1 < n) ir(actual_ + 1); else hide();
+                    return 1;
+                case FL_Left: case FL_Up: case FL_Page_Up: case FL_BackSpace:
+                    if (actual_ > 0) ir(actual_ - 1);
+                    return 1;
+                case FL_Home: ir(0); return 1;
+                case FL_End: ir(n - 1); return 1;
+            }
+            return 1;
+        }
+        if (e == FL_PUSH) {
+            if (Fl::event_button() == 3) { if (actual_ > 0) ir(actual_ - 1); }
+            else if (actual_ + 1 < n) ir(actual_ + 1);
+            else hide();
+            return 1;
+        }
+        return Fl_Double_Window::handle(e);
+    }
+
+private:
+    Presentacion* p_;
+    Dibujante dib_;
+    int actual_;
+    std::unique_ptr<Fl_RGB_Image> listo_;   // la siguiente, ya dibujada
+    int listoIndice_ = -1, listoW_ = 0;
+
+    void ir(int i) { actual_ = i; redraw(); }
+
+    static void cb_preparar(void* v) {
+        Pantalla* p = static_cast<Pantalla*>(v);
+        int sig = p->actual_ + 1;
+        if (sig >= static_cast<int>(p->p_->diapositivas.size()) || p->listoIndice_ == sig) return;
+        int x, y, ww, hh;
+        Dibujante::ajustar(0, 0, p->w(), p->h(), x, y, ww, hh);
+        Fl_Image_Surface sup(ww, hh);
+        Fl_Surface_Device::push_current(&sup);
+        p->dib_.dibujar(p->p_->diapositivas[sig], 0, 0, ww, hh);
+        Fl_Surface_Device::pop_current();
+        p->listo_.reset(sup.image());
+        p->listoIndice_ = sig;
+        p->listoW_ = ww;
+    }
+};
+
+void paginasPdf(const Presentacion& p, Fl_Paged_Device& dev) {
+    Dibujante dib(&p);
+    for (const Diapositiva& d : p.diapositivas) {
+        dev.begin_page();
+        int w, h;
+        dev.printable_rect(&w, &h);
+        int x, y, ww, hh;
+        Dibujante::ajustar(0, 0, w, h, x, y, ww, hh);
+        dib.dibujar(d, x, y, ww, hh);
+        fl_color(FL_LIGHT2);
+        fl_rect(x, y, ww, hh);
+        dev.end_page();
+    }
+}
+
+}  // namespace
+
+// ---- EditorPresenta -------------------------------------------------------------------------
+
+EditorPresenta::EditorPresenta(int w, int h, const char* titulo) : dib_(&p_) {
+    fl_register_images();
+    window_ = new Fl_Double_Window(w, h);
+    menu_ = new Fl_Menu_Bar(0, 0, w, ALTO_MENU);
+    miniaturas_ = new Miniaturas(0, ALTO_MENU, ANCHO_MINIATURAS - 14, h - ALTO_MENU, &p_, &dib_);
+    miniaturas_->barra = new Fl_Scrollbar(ANCHO_MINIATURAS - 14, ALTO_MENU, 14, h - ALTO_MENU);
+    miniaturas_->barra->type(FL_VERTICAL);
+    vista_ = new VistaDiapo(ANCHO_MINIATURAS, ALTO_MENU, w - ANCHO_MINIATURAS, h - ALTO_MENU, this);
+    entrada_ = new EntradaCaja(0, 0, 10, 10);
+    entrada_->hide();
+    entrada_->wrap(1);
+    window_->resizable(vista_);
+    window_->end();
+    window_->size_range(640, 400);
+
+    // la barra de desplazamiento de las miniaturas: se lee su valor al dibujar
+    miniaturas_->barra->callback([](Fl_Widget* w, void* v) {
+        static_cast<Miniaturas*>(v)->desplazar(static_cast<Fl_Scrollbar*>(w)->value());
+    }, miniaturas_);
+    miniaturas_->alElegir = [this](int i) { ir(i); };
+    entrada_->alTerminar = [this]() { terminarEdicion(); };
+
+    auto cargar = [this](const std::string& ruta, std::string& err) {
+        if (!formatos::abrirOdp(ruta, p_, err)) return false;
+        documentoNuevo();
+        return true;
+    };
+    auto guardar = [this](const std::string& ruta, std::string& err) {
+        Presentacion copia = p_;
+        copia.limpiarImagenes();   // las que se borraron (y quedaron para deshacer) no se guardan
+        return formatos::guardarOdp(copia, ruta, err);
+    };
+    std::vector<FormatoArchivo> formatos = {{"Presentación ODF", "odp", cargar, guardar}};
+    gestor_.reset(new GestorArchivo(window_, titulo, "presenta", formatos, [this]() {
+        p_.vaciar();
+        documentoNuevo();
+    }));
+    gestor_->antesDeGuardar([this]() { terminarEdicion(); });
+    construirMenu();
+    documentoNuevo();
+}
+
+EditorPresenta::~EditorPresenta() { delete window_; }
+
+void EditorPresenta::construirMenu() {
+    gestor_->agregarMenuArchivo(menu_);
+    menu_->add("Archivo/Exportar a PDF...", 0, [](Fl_Widget*, void* v) { deMenu(v)->exportarPdf(); }, this, FL_MENU_DIVIDER);
+    gestor_->agregarSalir(menu_);
+
+    menu_->add("Editar/Deshacer", FL_COMMAND + 'z', [](Fl_Widget*, void* v) { deMenu(v)->deshacer(); }, this);
+    menu_->add("Editar/Rehacer", FL_COMMAND + 'y', [](Fl_Widget*, void* v) { deMenu(v)->rehacer(); }, this, FL_MENU_DIVIDER);
+    menu_->add("Editar/Eliminar cuadro", 0, [](Fl_Widget*, void* v) { deMenu(v)->eliminarCuadro(); }, this);
+
+    menu_->add("Diapositiva/Nueva: título y viñetas", FL_COMMAND + 'm', [](Fl_Widget*, void* v) { deMenu(v)->nuevaDiapositiva(Presentacion::TITULO_Y_VINETAS); }, this);
+    menu_->add("Diapositiva/Nueva: solo título", 0, [](Fl_Widget*, void* v) { deMenu(v)->nuevaDiapositiva(Presentacion::SOLO_TITULO); }, this);
+    menu_->add("Diapositiva/Nueva: título e imagen", 0, [](Fl_Widget*, void* v) { deMenu(v)->nuevaDiapositiva(Presentacion::TITULO_E_IMAGEN); }, this);
+    menu_->add("Diapositiva/Nueva: dos columnas", 0, [](Fl_Widget*, void* v) { deMenu(v)->nuevaDiapositiva(Presentacion::DOS_COLUMNAS); }, this);
+    menu_->add("Diapositiva/Nueva: vacía", 0, [](Fl_Widget*, void* v) { deMenu(v)->nuevaDiapositiva(Presentacion::VACIA); }, this, FL_MENU_DIVIDER);
+    menu_->add("Diapositiva/Duplicar", FL_COMMAND + FL_SHIFT + 'd', [](Fl_Widget*, void* v) { deMenu(v)->duplicar(); }, this);
+    menu_->add("Diapositiva/Eliminar", 0, [](Fl_Widget*, void* v) { deMenu(v)->eliminarDiapositiva(); }, this, FL_MENU_DIVIDER);
+    menu_->add("Diapositiva/Mover arriba", FL_COMMAND + FL_SHIFT + FL_Up, [](Fl_Widget*, void* v) { deMenu(v)->moverDiapositiva(-1); }, this);
+    menu_->add("Diapositiva/Mover abajo", FL_COMMAND + FL_SHIFT + FL_Down, [](Fl_Widget*, void* v) { deMenu(v)->moverDiapositiva(1); }, this);
+
+    menu_->add("Insertar/Cuadro de texto", FL_COMMAND + FL_SHIFT + 't', [](Fl_Widget*, void* v) { deMenu(v)->insertarTexto(); }, this);
+    menu_->add("Insertar/Imagen...", FL_COMMAND + FL_SHIFT + 'i', [](Fl_Widget*, void* v) { deMenu(v)->insertarImagen(); }, this);
+
+    menu_->add("Formato/Letra más grande", FL_COMMAND + ']', [](Fl_Widget*, void* v) { deMenu(v)->tamanoLetra(1); }, this);
+    menu_->add("Formato/Letra más chica", FL_COMMAND + '[', [](Fl_Widget*, void* v) { deMenu(v)->tamanoLetra(-1); }, this);
+    menu_->add("Formato/Negrita", FL_COMMAND + 'b', [](Fl_Widget*, void* v) { deMenu(v)->alternar(&Caja::negrita); }, this);
+    menu_->add("Formato/Viñetas", FL_COMMAND + 'l', [](Fl_Widget*, void* v) { deMenu(v)->alternar(&Caja::vinetas); }, this);
+    menu_->add("Formato/Centrar", FL_COMMAND + 'e', [](Fl_Widget*, void* v) { deMenu(v)->alternarCentro(); }, this);
+
+    menu_->add("Presentación/Desde el principio", FL_F + 5, [](Fl_Widget*, void* v) { deMenu(v)->presentar(true); }, this);
+    menu_->add("Presentación/Desde esta diapositiva", FL_SHIFT + FL_F + 5, [](Fl_Widget*, void* v) { deMenu(v)->presentar(false); }, this);
+}
+
+void EditorPresenta::mostrar() {
+    window_->show();
+    vista_->take_focus();
+}
+
+void EditorPresenta::documentoNuevo() {
+    editando_ = -1;
+    entrada_->hide();
+    dib_.olvidar();
+    deshacer_.clear();
+    rehacer_.clear();
+    deshacerActual_.clear();
+    rehacerActual_.clear();
+    actual_ = 0;
+    vista_->seleccion = -1;
+    miniaturas_->actual = 0;
+    miniaturas_->invalidar(-1);
+    vista_->redraw();
+}
+
+void EditorPresenta::ir(int i) {
+    terminarEdicion();
+    i = std::max(0, std::min(i, static_cast<int>(p_.diapositivas.size()) - 1));
+    actual_ = i;
+    vista_->seleccion = -1;
+    miniaturas_->actual = i;
+    miniaturas_->asegurarVisible(i);
+    vista_->redraw();
+}
+
+void EditorPresenta::cambio() {
+    gestor_->marcarModificado();
+    miniaturas_->invalidar(actual_);
+    vista_->redraw();
+}
+
+void EditorPresenta::guardarEstado() {
+    deshacer_.push_back(p_.diapositivas);
+    deshacerActual_.push_back(actual_);
+    if (deshacer_.size() > MAX_DESHACER) {
+        deshacer_.erase(deshacer_.begin());
+        deshacerActual_.erase(deshacerActual_.begin());
+    }
+    rehacer_.clear();
+    rehacerActual_.clear();
+}
+
+void EditorPresenta::deshacer() {
+    terminarEdicion();
+    if (deshacer_.empty()) return;
+    rehacer_.push_back(p_.diapositivas);
+    rehacerActual_.push_back(actual_);
+    p_.diapositivas = std::move(deshacer_.back());
+    deshacer_.pop_back();
+    int a = deshacerActual_.back();
+    deshacerActual_.pop_back();
+    miniaturas_->invalidar(-1);
+    gestor_->marcarModificado();
+    ir(a);
+}
+
+void EditorPresenta::rehacer() {
+    terminarEdicion();
+    if (rehacer_.empty()) return;
+    deshacer_.push_back(p_.diapositivas);
+    deshacerActual_.push_back(actual_);
+    p_.diapositivas = std::move(rehacer_.back());
+    rehacer_.pop_back();
+    int a = rehacerActual_.back();
+    rehacerActual_.pop_back();
+    miniaturas_->invalidar(-1);
+    gestor_->marcarModificado();
+    ir(a);
+}
+
+// ---- diapositivas -------------------------------------------------------------------------------
+
+void EditorPresenta::nuevaDiapositiva(Presentacion::Plantilla pl) {
+    terminarEdicion();
+    guardarEstado();
+    p_.diapositivas.insert(p_.diapositivas.begin() + actual_ + 1, Presentacion::dePlantilla(pl));
+    miniaturas_->invalidar(-1);
+    gestor_->marcarModificado();
+    ir(actual_ + 1);
+}
+
+void EditorPresenta::duplicar() {
+    terminarEdicion();
+    guardarEstado();
+    p_.diapositivas.insert(p_.diapositivas.begin() + actual_ + 1, diapo());
+    miniaturas_->invalidar(-1);
+    gestor_->marcarModificado();
+    ir(actual_ + 1);
+}
+
+void EditorPresenta::eliminarDiapositiva() {
+    terminarEdicion();
+    guardarEstado();
+    p_.diapositivas.erase(p_.diapositivas.begin() + actual_);
+    if (p_.diapositivas.empty()) p_.diapositivas.push_back(Presentacion::dePlantilla(Presentacion::VACIA));
+    miniaturas_->invalidar(-1);
+    gestor_->marcarModificado();
+    ir(std::min(actual_, static_cast<int>(p_.diapositivas.size()) - 1));
+}
+
+void EditorPresenta::moverDiapositiva(int delta) {
+    int destino = actual_ + delta;
+    if (destino < 0 || destino >= static_cast<int>(p_.diapositivas.size())) return;
+    terminarEdicion();
+    guardarEstado();
+    std::swap(p_.diapositivas[actual_], p_.diapositivas[destino]);
+    miniaturas_->invalidar(-1);
+    gestor_->marcarModificado();
+    ir(destino);
+}
+
+// ---- cuadros ------------------------------------------------------------------------------------
+
+void EditorPresenta::insertarTexto() {
+    terminarEdicion();
+    guardarEstado();
+    Caja c;
+    c.x = 300; c.y = 350; c.w = 1000; c.h = 200;
+    c.tamano = 40;
+    diapo().cajas.push_back(c);
+    vista_->seleccion = static_cast<int>(diapo().cajas.size()) - 1;
+    cambio();
+    editarTexto(vista_->seleccion);
+}
+
+void EditorPresenta::insertarImagen() {
+    terminarEdicion();
+    Config& cfg = Config::global();
+    std::string dir = cfg.texto("general.ultimo_dir", "");
+    Fl_File_Chooser fc(dir.c_str(), "Imágenes (*.{png,jpg,jpeg,gif,bmp})\tTodos los archivos (*)", Fl_File_Chooser::SINGLE, "Insertar imagen");
+    fc.preview(0);
+    fc.show();
+    while (fc.shown()) Fl::wait();
+    if (!fc.value()) return;
+    std::string ruta = fc.value();
+    cfg.poner("general.ultimo_dir", archivo::directorio(ruta));
+
+    Fl_Shared_Image* img = Fl_Shared_Image::get(ruta.c_str());
+    if (!img || img->w() <= 0) {
+        if (img) img->release();
+        fl_alert("No se pudo leer la imagen (formatos: PNG, JPEG, GIF, BMP).");
+        return;
+    }
+    int iw = img->w(), ih = img->h();
+    std::string ext = archivo::extension(ruta), bytes;
+    // Se guarda reducida: una foto de 12 megapixeles en un equipo con 2 GB es
+    // mucha memoria, y en pantalla nunca se ve a mas de 1366 x 768.
+    bool reducir = iw > MAX_ANCHO_IMAGEN || ih > MAX_ALTO_IMAGEN;
+    if (!reducir && (ext == "png" || ext == "jpg" || ext == "jpeg")) {
+        archivo::leer(ruta, bytes);
+        if (ext == "jpeg") ext = "jpg";
+    } else {
+        double f = std::min(1.0, std::min(static_cast<double>(MAX_ANCHO_IMAGEN) / iw, static_cast<double>(MAX_ALTO_IMAGEN) / ih));
+        int nw = std::max(1, static_cast<int>(iw * f)), nh = std::max(1, static_cast<int>(ih * f));
+        Fl_RGB_Image::RGB_scaling(FL_RGB_SCALING_BILINEAR);
+        // la copia de un Fl_Shared_Image es otro Fl_Shared_Image: se copia la imagen de adentro
+        const Fl_RGB_Image* base = dynamic_cast<const Fl_RGB_Image*>(img->image());
+        Fl_Image* chica = base ? base->copy(nw, nh) : nullptr;
+        Fl_RGB_Image* rgb = dynamic_cast<Fl_RGB_Image*>(chica);
+        std::string tmp = archivo::dirDatos() + "/imagen-" + std::to_string(getpid()) + ".png";
+        archivo::crearDirectorios(archivo::dirDatos());
+        if (rgb && fl_write_png(tmp.c_str(), rgb) == 0) archivo::leer(tmp, bytes);
+        archivo::borrar(tmp);
+        delete chica;
+        iw = nw; ih = nh;
+        ext = "png";
+    }
+    img->release();
+    if (bytes.empty()) { fl_alert("No se pudo preparar la imagen."); return; }
+
+    guardarEstado();
+    std::string nombre = p_.agregarImagen(bytes, ext);
+    int sel = vista_->seleccion;
+    auto& cajas = diapo().cajas;
+    if (sel >= 0 && sel < static_cast<int>(cajas.size()) && cajas[sel].tipo == Caja::IMAGEN) {
+        cajas[sel].imagen = nombre;   // llenar (o cambiar) el marco elegido
+    } else {
+        // un marco vacio de la plantilla, si hay; si no, un cuadro nuevo centrado
+        int vacio = -1;
+        for (int i = 0; i < static_cast<int>(cajas.size()); i++)
+            if (cajas[i].tipo == Caja::IMAGEN && cajas[i].imagen.empty()) { vacio = i; break; }
+        if (vacio >= 0) {
+            cajas[vacio].imagen = nombre;
+            sel = vacio;
+        } else {
+            Caja c;
+            c.tipo = Caja::IMAGEN;
+            c.imagen = nombre;
+            double f = std::min(1000.0 / iw, 600.0 / ih);
+            c.w = static_cast<int>(iw * f);
+            c.h = static_cast<int>(ih * f);
+            c.x = (Presentacion::ANCHO - c.w) / 2;
+            c.y = (Presentacion::ALTO - c.h) / 2 + 50;
+            cajas.push_back(c);
+            sel = static_cast<int>(cajas.size()) - 1;
+        }
+    }
+    vista_->seleccion = sel;
+    cambio();
+}
+
+void EditorPresenta::eliminarCuadro() {
+    terminarEdicion();
+    int s = vista_->seleccion;
+    if (s < 0 || s >= static_cast<int>(diapo().cajas.size())) return;
+    guardarEstado();
+    diapo().cajas.erase(diapo().cajas.begin() + s);
+    vista_->seleccion = -1;
+    cambio();
+}
+
+void EditorPresenta::editarTexto(int i) {
+    terminarEdicion();
+    if (i < 0 || i >= static_cast<int>(diapo().cajas.size())) return;
+    const Caja& c = diapo().cajas[i];
+    int x, y, w, h;
+    vista_->rectPantalla(c, x, y, w, h);
+    // que entre en la ventana aunque el cuadro se salga de la diapositiva
+    x = std::max(vista_->x(), x);
+    y = std::max(vista_->y(), y);
+    w = std::max(120, std::min(w, vista_->x() + vista_->w() - x));
+    h = std::max(60, std::min(h, vista_->y() + vista_->h() - y));
+    editando_ = i;
+    vista_->seleccion = i;
+    entrada_->resize(x, y, w, h);
+    double e = static_cast<double>(w) / std::max(1, c.w);
+    entrada_->textsize(std::max(11, std::min(36, static_cast<int>(c.tamano * std::min(e, 1.0) * 0.9))));
+    entrada_->textfont(c.negrita ? FL_HELVETICA_BOLD : FL_HELVETICA);
+    entrada_->value(c.texto.c_str());
+    entrada_->show();
+    entrada_->take_focus();
+    entrada_->insert_position(entrada_->size());
+    window_->redraw();
+}
+
+void EditorPresenta::terminarEdicion() {
+    if (editando_ < 0) return;
+    int i = editando_;
+    editando_ = -1;   // antes de esconder: hide() manda FL_UNFOCUS y volveria a entrar aqui
+    std::string t = entrada_->value();
+    entrada_->hide();
+    if (i < static_cast<int>(diapo().cajas.size()) && diapo().cajas[i].texto != t) {
+        guardarEstado();
+        diapo().cajas[i].texto = t;
+        cambio();
+    }
+    vista_->take_focus();
+    window_->redraw();
+}
+
+void EditorPresenta::tamanoLetra(int delta) {
+    terminarEdicion();
+    int s = vista_->seleccion;
+    if (s < 0 || s >= static_cast<int>(diapo().cajas.size()) || diapo().cajas[s].tipo != Caja::TEXTO) return;
+    guardarEstado();
+    int& t = diapo().cajas[s].tamano;
+    // pasos de ~15 %, como los botones de "agrandar letra" de otros programas
+    t = delta > 0 ? std::min(300, t + std::max(2, t * 15 / 100)) : std::max(12, t - std::max(2, t * 15 / 100));
+    cambio();
+}
+
+void EditorPresenta::alternar(bool Caja::*campo) {
+    terminarEdicion();
+    int s = vista_->seleccion;
+    if (s < 0 || s >= static_cast<int>(diapo().cajas.size()) || diapo().cajas[s].tipo != Caja::TEXTO) return;
+    guardarEstado();
+    diapo().cajas[s].*campo = !(diapo().cajas[s].*campo);
+    cambio();
+}
+
+void EditorPresenta::alternarCentro() {
+    terminarEdicion();
+    int s = vista_->seleccion;
+    if (s < 0 || s >= static_cast<int>(diapo().cajas.size()) || diapo().cajas[s].tipo != Caja::TEXTO) return;
+    guardarEstado();
+    Caja& c = diapo().cajas[s];
+    c.alineacion = c.alineacion == Caja::CENTRO ? Caja::IZQUIERDA : Caja::CENTRO;
+    cambio();
+}
+
+// ---- presentar y exportar ------------------------------------------------------------------------
+
+void EditorPresenta::presentar(bool desdeElPrincipio) {
+    terminarEdicion();
+    Pantalla pant(&p_, desdeElPrincipio ? 0 : actual_);
+    pant.fullscreen();
+    pant.set_modal();   // el teclado siempre va a la presentacion, aunque el editor recupere el foco
+    pant.show();
+    Fl::focus(&pant);
+    while (pant.shown()) Fl::wait();
+    window_->show();
+}
+
+bool EditorPresenta::exportarPdfA(const Presentacion& p, const std::string& ruta, std::string& error) {
+    Fl_PDF_File_Surface pdf;
+    char* err = nullptr;
+    if (pdf.begin_document(ruta.c_str(), Fl_Paged_Device::A4, Fl_Paged_Device::LANDSCAPE, &err) != 0) {
+        error = err ? err : "No se pudo crear el PDF.";
+        delete[] err;
+        return false;
+    }
+    paginasPdf(p, pdf);
+    pdf.end_job();
+    return true;
+}
+
+void EditorPresenta::exportarPdf() {
+    terminarEdicion();
+    Fl_PDF_File_Surface::format_dialog_title = "Exportar a PDF";
+    Fl_PDF_File_Surface::format_dialog_page_size = "Tamaño de página:";
+    Fl_PDF_File_Surface::format_dialog_orientation = "Orientación (horizontal recomendada):";
+    Fl_PDF_File_Surface::format_dialog_default = "Usar siempre esta opción";
+    std::string sugerido = gestor_->ruta().empty() ? "presentacion.pdf"
+                                                   : archivo::cambiarExtension(archivo::nombre(gestor_->ruta()), "pdf");
+    Fl_PDF_File_Surface pdf;
+    char* err = nullptr;
+    int r = pdf.begin_job(sugerido.c_str(), &err);
+    if (r == 1) return;
+    if (r != 0) {
+        fl_alert("%s", err ? err : "No se pudo crear el PDF.");
+        delete[] err;
+        return;
+    }
+    paginasPdf(p_, pdf);
+    pdf.end_job();
+}

@@ -1,0 +1,289 @@
+// Formato ODP (OpenDocument Presentation): el subconjunto que maneja el editor.
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <map>
+#include "formatos_presenta.h"
+#include "odf.h"
+
+namespace formatos {
+
+namespace {
+
+// La diapositiva mide 28 x 15,75 cm (16:9, como la de LibreOffice).
+const double ANCHO_PT = 28.0 / 2.54 * 72.0;
+const double UNIDAD_PT = ANCHO_PT / Presentacion::ANCHO;   // puntos por unidad logica
+
+std::string medida(int unidades) { return odf::cm(unidades * UNIDAD_PT); }
+
+std::string pt(double v) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%.1fpt", v);
+    return buf;
+}
+
+std::vector<std::string> lineas(const std::string& t) {
+    std::vector<std::string> v;
+    size_t ini = 0;
+    for (;;) {
+        size_t p = t.find('\n', ini);
+        v.push_back(t.substr(ini, p == std::string::npos ? std::string::npos : p - ini));
+        if (p == std::string::npos) break;
+        ini = p + 1;
+    }
+    return v;
+}
+
+// Texto de un parrafo con los espacios repetidos como text:s (si no, se pierden).
+void textoConEspacios(xml::Escritor& w, const std::string& t) {
+    std::string tramo;
+    for (size_t i = 0; i < t.size(); i++) {
+        if (t[i] == ' ' && i + 1 < t.size() && t[i + 1] == ' ') {
+            tramo += ' ';
+            size_t n = 0;
+            while (i + 1 < t.size() && t[i + 1] == ' ') { n++; i++; }
+            if (!tramo.empty()) w.texto(tramo);
+            tramo.clear();
+            w.abrir("text:s").attr("text:c", std::to_string(n)).cerrar();
+        } else tramo += t[i];
+    }
+    if (!tramo.empty()) w.texto(tramo);
+}
+
+}  // namespace
+
+bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& error) {
+    // estilos de parrafo: uno por combinacion de tamano, negrita y alineacion
+    std::map<std::string, std::string> estilos;
+    auto claveEstilo = [](const Caja& c) {
+        return std::to_string(c.tamano) + (c.negrita ? "b" : "") + (c.alineacion == Caja::CENTRO ? "c" : "");
+    };
+    std::vector<const Caja*> modelos;
+    for (const Diapositiva& d : p.diapositivas)
+        for (const Caja& c : d.cajas)
+            if (c.tipo == Caja::TEXTO && !estilos.count(claveEstilo(c))) {
+                estilos[claveEstilo(c)] = "P" + std::to_string(estilos.size() + 1);
+                modelos.push_back(&c);
+            }
+
+    xml::Escritor w;
+    w.abrir("office:document-content");
+    odf::espaciosDeNombres(w);
+    w.abrir("office:automatic-styles");
+    w.abrir("style:style").attr("style:name", "dp1").attr("style:family", "drawing-page").cerrar();
+    w.abrir("style:style").attr("style:name", "gr1").attr("style:family", "graphic");
+    w.abrir("style:graphic-properties").attr("draw:stroke", "none").attr("draw:fill", "none")
+     .attr("draw:textarea-vertical-align", "top").attr("draw:auto-grow-height", "false")
+     .attr("fo:padding-top", "0cm").attr("fo:padding-bottom", "0cm")
+     .attr("fo:padding-left", "0cm").attr("fo:padding-right", "0cm").cerrar();
+    w.cerrar();
+    for (const Caja* c : modelos) {
+        w.abrir("style:style").attr("style:name", estilos[claveEstilo(*c)]).attr("style:family", "paragraph");
+        w.abrir("style:paragraph-properties").attr("fo:text-align", c->alineacion == Caja::CENTRO ? "center" : "start").cerrar();
+        w.abrir("style:text-properties").attr("fo:font-size", pt(c->tamano * UNIDAD_PT))
+         .attr("fo:font-weight", c->negrita ? "bold" : "normal").cerrar();
+        w.cerrar();
+    }
+    w.abrir("text:list-style").attr("style:name", "L1");
+    w.abrir("text:list-level-style-bullet").attr("text:level", "1").attr("text:bullet-char", "•");
+    w.abrir("style:list-level-properties").attr("text:space-before", "0cm").attr("text:min-label-width", "0.8cm").cerrar();
+    w.cerrar().cerrar();
+    w.cerrar();   // automatic-styles
+
+    w.abrir("office:body").abrir("office:presentation");
+    int n = 0;
+    for (const Diapositiva& d : p.diapositivas) {
+        n++;
+        w.abrir("draw:page").attr("draw:name", "page" + std::to_string(n)).attr("draw:style-name", "dp1")
+         .attr("draw:master-page-name", "Default");
+        for (const Caja& c : d.cajas) {
+            w.abrir("draw:frame").attr("draw:style-name", "gr1").attr("svg:x", medida(c.x)).attr("svg:y", medida(c.y))
+             .attr("svg:width", medida(c.w)).attr("svg:height", medida(c.h));
+            if (c.tipo == Caja::IMAGEN) {
+                if (!c.imagen.empty())
+                    w.abrir("draw:image").attr("xlink:href", c.imagen).attr("xlink:type", "simple")
+                     .attr("xlink:show", "embed").attr("xlink:actuate", "onLoad").cerrar();
+                else
+                    w.abrir("draw:text-box").cerrar();   // marco vacio de la plantilla
+                w.cerrar();
+                continue;
+            }
+            std::string est = estilos[claveEstilo(c)];
+            w.abrir("draw:text-box");
+            if (c.vinetas) w.abrir("text:list").attr("text:style-name", "L1");
+            for (const std::string& l : lineas(c.texto)) {
+                if (c.vinetas) w.abrir("text:list-item");
+                w.abrir("text:p").attr("text:style-name", est);
+                textoConEspacios(w, l);
+                w.cerrar();
+                if (c.vinetas) w.cerrar();
+            }
+            if (c.vinetas) w.cerrar();
+            w.cerrar().cerrar();   // text-box, frame
+        }
+        w.cerrar();   // page
+    }
+    w.cerrar().cerrar();
+
+    xml::Escritor s;
+    s.abrir("office:document-styles");
+    odf::espaciosDeNombres(s);
+    s.abrir("office:automatic-styles");
+    s.abrir("style:page-layout").attr("style:name", "PM1");
+    s.abrir("style:page-layout-properties").attr("fo:margin-top", "0cm").attr("fo:margin-bottom", "0cm")
+     .attr("fo:margin-left", "0cm").attr("fo:margin-right", "0cm").attr("fo:page-width", "28cm")
+     .attr("fo:page-height", "15.75cm").attr("style:print-orientation", "landscape").cerrar();
+    s.cerrar();
+    s.cerrar();
+    s.abrir("office:master-styles");
+    s.abrir("style:master-page").attr("style:name", "Default").attr("style:page-layout-name", "PM1").cerrar();
+    s.cerrar();
+    s.cerrar();
+
+    std::vector<zip::Entrada> extras;
+    for (auto& kv : p.imagenes) extras.push_back({kv.first, kv.second, false});
+    return odf::guardar(ruta, odf::MIME_PRESENTACION, w.resultado(), s.resultado(), extras, error);
+}
+
+// ---- lectura -------------------------------------------------------------------------
+
+namespace {
+
+struct EstiloTexto { double tamanoPt = 0; int negrita = -1; int centro = -1; };
+
+struct LectorOdp {
+    std::map<std::string, EstiloTexto> estilos;
+    double escala = 1;   // unidades logicas por punto
+
+    void leerEstilos(const xml::Nodo* cont) {
+        if (!cont) return;
+        for (const xml::Nodo& n : cont->hijos) {
+            if (n.nombre != "style:style") continue;
+            EstiloTexto e;
+            auto padre = estilos.find(n.attr("style:parent-style-name", ""));
+            if (padre != estilos.end()) e = padre->second;
+            if (const xml::Nodo* t = n.hijo("style:text-properties")) {
+                if (const std::string* fs = t->attr("fo:font-size"))
+                    if (fs->find('%') == std::string::npos) e.tamanoPt = odf::aPuntos(*fs);
+                if (const std::string* fw = t->attr("fo:font-weight")) e.negrita = *fw == "bold" || std::atoi(fw->c_str()) >= 600;
+            }
+            if (const xml::Nodo* pp = n.hijo("style:paragraph-properties"))
+                if (const std::string* a = pp->attr("fo:text-align")) e.centro = *a == "center";
+            estilos[n.attr("style:name", "")] = e;
+        }
+    }
+
+    // Aplica a la caja lo que digan los estilos de un parrafo y sus tramos.
+    void aplicar(const xml::Nodo& p, Caja& c, bool& tamanoVisto) {
+        auto usar = [&](const std::string& nombre) {
+            auto it = estilos.find(nombre);
+            if (it == estilos.end()) return;
+            if (it->second.tamanoPt > 0 && !tamanoVisto) {
+                c.tamano = std::max(8, static_cast<int>(std::lround(it->second.tamanoPt * escala)));
+                tamanoVisto = true;
+            }
+            if (it->second.negrita >= 0) c.negrita = it->second.negrita;
+            if (it->second.centro >= 0) c.alineacion = it->second.centro ? Caja::CENTRO : Caja::IZQUIERDA;
+        };
+        usar(p.attr("text:style-name", ""));
+        for (const xml::Nodo& h : p.hijos) if (h.nombre == "text:span") usar(h.attr("text:style-name", ""));
+    }
+
+    static std::string textoParrafo(const xml::Nodo& p) {
+        std::string t;
+        for (const xml::Nodo& h : p.hijos) {
+            if (h.esTexto()) t += h.texto;
+            else if (h.nombre == "text:s") t += std::string(std::max(1, std::atoi(h.attr("text:c", "1").c_str())), ' ');
+            else if (h.nombre == "text:tab") t += '\t';
+            else if (h.nombre == "text:line-break") t += ' ';
+            else t += textoParrafo(h);
+        }
+        return t;
+    }
+
+    void parrafos(const xml::Nodo& n, Caja& c, std::vector<std::string>& out, bool& tamanoVisto, bool enLista) {
+        for (const xml::Nodo& h : n.hijos) {
+            if (h.nombre == "text:p" || h.nombre == "text:h") {
+                aplicar(h, c, tamanoVisto);
+                out.push_back(textoParrafo(h));
+                if (enLista) c.vinetas = true;
+            } else if (h.nombre == "text:list" || h.nombre == "text:list-item") {
+                parrafos(h, c, out, tamanoVisto, true);
+            }
+        }
+    }
+};
+
+int unidades(const std::string& m, double escala) { return static_cast<int>(std::lround(odf::aPuntos(m) * escala)); }
+
+}  // namespace
+
+bool abrirOdp(const std::string& ruta, Presentacion& p, std::string& error) {
+    zip::Lector paquete;
+    xml::Nodo content, styles;
+    if (!odf::abrir(ruta, odf::MIME_PRESENTACION, paquete, content, styles, error)) return false;
+    const xml::Nodo* pres = content.buscar("office:presentation");
+    if (!pres) { error = "El archivo no tiene diapositivas."; return false; }
+
+    LectorOdp l;
+    // el ancho de pagina define la escala (LibreOffice usa 28 cm; las viejas 4:3, 25,4 cm)
+    double anchoPagina = ANCHO_PT;
+    if (const xml::Nodo* pl = styles.buscar("style:page-layout-properties"))
+        if (const std::string* w = pl->attr("fo:page-width")) anchoPagina = odf::aPuntos(*w);
+    if (anchoPagina <= 0) anchoPagina = ANCHO_PT;
+    l.escala = Presentacion::ANCHO / anchoPagina;
+    l.leerEstilos(styles.hijo("office:styles"));
+    l.leerEstilos(styles.hijo("office:automatic-styles"));
+    l.leerEstilos(content.hijo("office:automatic-styles"));
+
+    p.diapositivas.clear();
+    p.imagenes.clear();
+    for (const xml::Nodo& pag : pres->hijos) {
+        if (pag.nombre != "draw:page") continue;
+        Diapositiva d;
+        for (const xml::Nodo& f : pag.hijos) {
+            if (f.nombre != "draw:frame") continue;
+            Caja c;
+            c.x = unidades(f.attr("svg:x", "0"), l.escala);
+            c.y = unidades(f.attr("svg:y", "0"), l.escala);
+            c.w = std::max(20, unidades(f.attr("svg:width", "0"), l.escala));
+            c.h = std::max(20, unidades(f.attr("svg:height", "0"), l.escala));
+            std::string clase = f.attr("presentation:class", "");
+            if (const xml::Nodo* img = f.hijo("draw:image")) {
+                c.tipo = Caja::IMAGEN;
+                std::string href = img->attr("xlink:href", "");
+                std::string bytes;
+                if (!href.empty() && paquete.leer(href, bytes)) {
+                    std::string ext = href.substr(href.rfind('.') + 1);
+                    for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                    if (ext == "jpeg") ext = "jpg";
+                    c.imagen = p.agregarImagen(bytes, ext);
+                }
+                d.cajas.push_back(c);
+                continue;
+            }
+            const xml::Nodo* tb = f.hijo("draw:text-box");
+            if (!tb) continue;
+            // valores por defecto de LibreOffice para las clases de su plantilla
+            if (clase == "title") { c.tamano = 60; c.negrita = false; }
+            else c.tamano = 40;
+            bool tamanoVisto = false;
+            std::vector<std::string> ps;
+            l.parrafos(*tb, c, ps, tamanoVisto, false);
+            if (clase == "outline") c.vinetas = true;
+            if (ps.empty() && clase.empty()) {
+                // marco vacio de imagen (asi guardamos los de la plantilla Título e imagen)
+                c.tipo = Caja::IMAGEN;
+                d.cajas.push_back(c);
+                continue;
+            }
+            for (size_t i = 0; i < ps.size(); i++) c.texto += (i ? "\n" : "") + ps[i];
+            d.cajas.push_back(c);
+        }
+        p.diapositivas.push_back(d);
+    }
+    if (p.diapositivas.empty()) p.diapositivas.push_back(Presentacion::dePlantilla(Presentacion::VACIA));
+    return true;
+}
+
+}  // namespace formatos

@@ -23,21 +23,24 @@ LIBCOMUN  = src/comun/libcomun.a
 
 TEXTO     = $(wildcard src/texto/*.cpp)
 CALC      = $(wildcard src/calc/*.cpp)
+PRESENTA  = $(wildcard src/presenta/*.cpp)
 
 OBJ_COMUN = $(COMUN:.cpp=.o)
 OBJ_TEXTO = $(TEXTO:.cpp=.o)
 OBJ_CALC  = $(CALC:.cpp=.o)
+OBJ_PRESENTA = $(PRESENTA:.cpp=.o)
 
 # Pruebas: un solo ejecutable con todas las pruebas. Solo enlazan los modelos
 # (codigo sin FLTK), por eso la lista de objetos de cada modulo es explicita.
 PRUEBAS     = $(wildcard tests/*.cpp)
 OBJ_PRUEBAS = $(PRUEBAS:.cpp=.o)
-MODELOS     = src/calc/formula.o src/calc/libro.o src/calc/ods.o src/calc/xlsx.o src/texto/doc_texto.o src/texto/odt.o src/texto/markdown.o src/texto/docx.o
+MODELOS     = src/calc/formula.o src/calc/libro.o src/calc/ods.o src/calc/xlsx.o src/texto/doc_texto.o src/texto/odt.o src/texto/markdown.o src/texto/docx.o \
+              src/presenta/presentacion.o src/presenta/odp.o
 
-OBJETOS   = $(OBJ_COMUN) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRUEBAS)
+OBJETOS   = $(OBJ_COMUN) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(OBJ_PRUEBAS)
 DEPS      = $(OBJETOS:.o=.d)
 
-PROGRAMAS = mi_ofimatica_texto mi_ofimatica_calc
+PROGRAMAS = mi_ofimatica_texto mi_ofimatica_calc mi_ofimatica_presenta
 
 all: $(PROGRAMAS)
 
@@ -48,6 +51,9 @@ mi_ofimatica_texto: $(OBJ_TEXTO) $(LIBCOMUN)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 mi_ofimatica_calc: $(OBJ_CALC) $(LIBCOMUN)
+	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
+
+mi_ofimatica_presenta: $(OBJ_PRESENTA) $(LIBCOMUN)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 tests/bin/pruebas: $(OBJ_PRUEBAS) $(MODELOS) $(LIBCOMUN)

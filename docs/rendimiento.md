@@ -81,3 +81,24 @@ Probado en la ASUS con guiones de teclado y ratón:
 - arrastrar el asa de relleno (serie 3, 2 → 1, 0, −1, −2);
 - una hoja nueva con referencia a otra hoja;
 - Guardar como ODS. El archivo pasa `unzip -t` y se vuelve a abrir con las dos hojas.
+
+## Fase 3 (2026-12-16): presentaciones
+
+| Programa | Arranque | RSS |
+|---|---|---|
+| mi_ofimatica_presenta | 99 ms | 20.3 MB |
+
+Probado en la ASUS con un guion de teclado y ratón:
+- editar el título con doble clic y crear una diapositiva con Ctrl+M;
+- insertar una imagen de 2000×1200. Se guarda reducida a 1280×768 en PNG (8 KB dentro del ODP);
+- Guardar como ODP. El archivo pasa `unzip -t`, y `--pdf` lo exporta a 2 páginas A4 horizontales;
+- el modo presentación (F5) a pantalla completa, avanzando con la flecha derecha.
+
+Decisiones:
+- Las miniaturas se dibujan una vez en una imagen (`Fl_Image_Surface`) y se
+  vuelven a dibujar solo si cambia esa diapositiva.
+- Las imágenes escaladas se guardan en caché por tamaño. Escalar una foto en el C-60 se nota.
+- En el modo presentación, la diapositiva siguiente se dibuja de antemano en una imagen.
+- La ventana de presentación es modal. Sin eso, el editor recuperaba el foco y las flechas no llegaban.
+- FLTK no tiene codificador JPEG, así que las imágenes reducidas se guardan en
+  PNG. Las que ya caben en 1366×768 se guardan tal cual, sin recomprimir.
