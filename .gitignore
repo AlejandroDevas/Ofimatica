@@ -13,3 +13,9 @@
 /.idea/
 .DS_Store
 Thumbs.db
+
+# Dependencias generadas y binarios
+*.d
+/mi_ofimatica*
+/tests/bin/
+/dist/
