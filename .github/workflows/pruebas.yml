@@ -1,0 +1,22 @@
+# Compila los cuatro programas y corre las pruebas (normales y con ASan/UBSan)
+# en cada push y pull request. Arch trae FLTK 1.4, igual que la máquina de desarrollo.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Dependencias
+        run: pacman -Syu --noconfirm --needed base-devel fltk libjpeg-turbo zlib git
+      - uses: actions/checkout@v4
+      - name: Compilar
+        run: make -j"$(nproc)"
+      - name: Pruebas
+        run: make test
+      - name: Pruebas con ASan y UBSan
+        run: make asan
