@@ -1,0 +1,103 @@
+# Arma los paquetes y, si se subio una etiqueta v*, publica la version en
+# GitHub Releases. A mano (workflow_dispatch) solo arma los paquetes, para probar.
+#   git tag v0.9.0 && git push origin v0.9.0
+name: Publicar
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    # Debian 11 (glibc 2.31): los paquetes funcionan en distros de 2020 en adelante
+    container: debian:bullseye
+    steps:
+      - name: Dependencias
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential curl ca-certificates bzip2 git dpkg-dev \
+            libx11-dev libxft-dev libxinerama-dev libxcursor-dev libxfixes-dev libxrender-dev \
+            libfontconfig1-dev libjpeg-dev libpng-dev zlib1g-dev
+      - uses: actions/checkout@v4
+      - name: Empaquetar
+        run: |
+          [ "${GITHUB_REF_TYPE}" = tag ] && export VERSION="${GITHUB_REF_NAME#v}"
+          scripts/empaquetar_linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.runner }}
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            msystem: UCRT64
+            paquetes: gcc:p
+            cxx: g++
+            windres: windres
+          - runner: windows-11-arm
+            msystem: CLANGARM64
+            paquetes: clang:p lld:p llvm-tools:p
+            cxx: clang++
+            windres: llvm-windres
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: true
+          install: make zip
+          pacboy: ${{ matrix.paquetes }} fltk:p libjpeg-turbo:p zlib:p hunspell:p
+      - uses: actions/checkout@v4
+      - name: Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Empaquetar
+        env:
+          CXX: ${{ matrix.cxx }}
+          WINDRES: ${{ matrix.windres }}
+        run: |
+          [ "${GITHUB_REF_TYPE}" = tag ] && export VERSION="${GITHUB_REF_NAME#v}"
+          make test
+          scripts/empaquetar_windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.msystem }}
+          path: |
+            dist/*.zip
+            dist/*.exe
+
+  publicar:
+    if: always() && github.ref_type == 'tag'
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: paquetes
+          merge-multiple: true
+      - name: Crear la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la paquetes
+          VER="${GITHUB_REF_NAME#v}"
+          sed "s/{VERSION}/$VER/g" docs/notas_version.md > notas.md
+          gh release create "$GITHUB_REF_NAME" paquetes/* --title "Mi Ofimática $VER" --notes-file notas.md

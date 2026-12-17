@@ -55,7 +55,7 @@ static bool leerRef(const std::string& s, Ref& r) {
     r.absFila = i < s.size() && s[i] == '$';
     if (r.absFila) i++;
     size_t dig = i;
-    long fila = 0;
+    long long fila = 0;
     while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i]))) {
         fila = fila * 10 + (s[i] - '0');
         if (++i - dig > 7) return false;
@@ -124,34 +124,40 @@ std::string mayusculas(std::string s) {
     return s;
 }
 
+// double -> entero sin desbordar (los valores absurdos dan resultados absurdos, no fallos)
+long long acotar(double x) {
+    if (!(x == x)) return 0;
+    return static_cast<long long>(std::max(-1e15, std::min(1e15, x)));
+}
+
 // Fecha civil <-> serial de hoja de calculo (dias desde 30/12/1899), sin time_t
 // (funciona para cualquier año). Algoritmo de Howard Hinnant.
-double serialDeFecha(long y, long m, long d) {
+double serialDeFecha(long long y, long long m, long long d) {
     y -= m <= 2;
-    long era = (y >= 0 ? y : y - 399) / 400;
-    long yoe = y - era * 400;
-    long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-    long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    long dias1970 = era * 146097 + doe - 719468;
+    long long era = (y >= 0 ? y : y - 399) / 400;
+    long long yoe = y - era * 400;
+    long long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    long long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    long long dias1970 = era * 146097 + doe - 719468;
     return static_cast<double>(dias1970 + 25569);
 }
 
-void fechaDeSerial(double serial, long& y, long& m, long& d) {
-    long z = static_cast<long>(std::floor(serial)) - 25569 + 719468;
-    long era = (z >= 0 ? z : z - 146096) / 146097;
-    long doe = z - era * 146097;
-    long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    long mp = (5 * doy + 2) / 153;
+void fechaDeSerial(double serial, long long& y, long long& m, long long& d) {
+    long long z = acotar(std::floor(serial)) - 25569 + 719468;
+    long long era = (z >= 0 ? z : z - 146096) / 146097;
+    long long doe = z - era * 146097;
+    long long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    long long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    long long mp = (5 * doy + 2) / 153;
     d = doy - (153 * mp + 2) / 5 + 1;
     m = mp + (mp < 10 ? 3 : -9);
     y = yoe + era * 400 + (m <= 2);
 }
 
 // Subcadena por caracteres (no bytes) de un texto UTF-8.
-std::string subUtf8(const std::string& s, long desde, long cuantos) {
+std::string subUtf8(const std::string& s, long long desde, long long cuantos) {
     std::string r;
-    long i = 0;
+    long long i = 0;
     for (size_t k = 0; k < s.size();) {
         size_t largo = 1;
         unsigned char c = static_cast<unsigned char>(s[k]);
@@ -163,8 +169,8 @@ std::string subUtf8(const std::string& s, long desde, long cuantos) {
     return r;
 }
 
-long largoUtf8(const std::string& s) {
-    long n = 0;
+long long largoUtf8(const std::string& s) {
+    long long n = 0;
     for (unsigned char c : s) if ((c & 0xC0) != 0x80) n++;
     return n;
 }
@@ -675,7 +681,7 @@ private:
         switch (info->id) {
             case F_SUMA: case F_PROMEDIO: case F_MAX: case F_MIN: case F_CONTAR: {
                 double suma = 0, mx = -HUGE_VAL, mn = HUGE_VAL;
-                long cuenta = 0;
+                long long cuenta = 0;
                 for (int k = 0; k < na && !hayError; k++) {
                     if (!valores(n.args[k], [&](const Valor& v, bool directo) {
                             if (hayError) return;
@@ -701,7 +707,7 @@ private:
                 }
             }
             case F_CONTARA: {
-                long cuenta = 0;
+                long long cuenta = 0;
                 for (int k = 0; k < na; k++)
                     if (!valores(n.args[k], [&](const Valor& v, bool) { if (v.tipo != Valor::VACIO) cuenta++; }, err)) return err;
                 return Valor::numero(static_cast<double>(cuenta));
@@ -760,7 +766,7 @@ private:
                 double a, m, d; Valor e;
                 if (!comoNumero(arg(0), a, e) || !comoNumero(arg(1), m, e) || !comoNumero(arg(2), d, e)) return e;
                 // los meses y dias de mas se pasan al siguiente, como en las hojas conocidas
-                long ai = static_cast<long>(a), mi = static_cast<long>(m) - 1;
+                long long ai = acotar(a), mi = acotar(m) - 1;
                 if (ai < 100) ai += 1900;
                 ai += mi >= 0 ? mi / 12 : (mi - 11) / 12;
                 mi = ((mi % 12) + 12) % 12;
@@ -772,7 +778,7 @@ private:
                 double x; Valor e;
                 if (!comoNumero(arg(0), x, e)) return e;
                 if (x < 0) return Valor::error("#NUM!");
-                long y, m, d;
+                long long y, m, d;
                 fechaDeSerial(x, y, m, d);
                 return Valor::numero(static_cast<double>(info->id == F_DIA ? d : info->id == F_MES ? m : y));
             }
@@ -790,10 +796,10 @@ private:
                     if (ini < 1) return Valor::error("#VALOR!");
                 } else if (na > 1 && !comoNumero(arg(1), n, e)) return e;
                 if (n < 0) return Valor::error("#VALOR!");
-                long largo = largoUtf8(t), cuantos = static_cast<long>(n);
+                long long largo = largoUtf8(t), cuantos = acotar(n);
                 if (info->id == F_IZQUIERDA) return Valor::texto(subUtf8(t, 0, cuantos));
-                if (info->id == F_DERECHA) return Valor::texto(subUtf8(t, std::max(0L, largo - cuantos), cuantos));
-                return Valor::texto(subUtf8(t, static_cast<long>(ini) - 1, cuantos));
+                if (info->id == F_DERECHA) return Valor::texto(subUtf8(t, std::max(0LL, largo - cuantos), cuantos));
+                return Valor::texto(subUtf8(t, acotar(ini) - 1, cuantos));
             }
             case F_ESPACIOS: {
                 Valor v = arg(0);
@@ -863,7 +869,7 @@ private:
                 Valor v = arg(0);
                 if (v.esError()) return v;
                 std::string t = comoTexto(v);
-                long n8 = 0;
+                long long n8 = 0;
                 for (unsigned char ch : t) if ((ch & 0xC0) != 0x80) n8++;   // caracteres, no bytes
                 return Valor::numero(static_cast<double>(n8));
             }
@@ -892,7 +898,7 @@ private:
                     if (!resolver(s.a, hs, fs, cs)) return Valor::error("#REF!");
                 }
                 double suma = 0;
-                long cuenta = 0;
+                long long cuenta = 0;
                 for (int f = fa; f <= fb; f++)
                     for (int c = ca; c <= cb; c++) {
                         Valor v = ctx_.valorCelda(h, f, c);

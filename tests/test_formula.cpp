@@ -468,3 +468,15 @@ PRUEBA("hojas: renombrar no toca textos ni otros nombres parecidos") {
     l.poner(a, 0, 0, "10");                                 // las dependencias siguen vivas
     CHECK_EQ(num(l, 1, 0), 20.0);
 }
+
+PRUEBA("formulas con numeros enormes no desbordan (long de 32 bits en Windows)") {
+    Libro l;
+    l.poner(0, 0, 0, "=FECHA(1E+300,1,1)");
+    l.poner(0, 0, 1, "=EXTRAE(\"hola\",1,1E+300)");
+    l.poner(0, 0, 2, "=IZQUIERDA(\"hola\",3000000000)");
+    l.poner(0, 0, 3, "=DIA(1E+300)");
+    CHECK_EQ(l.mostrar(0, 0, 1), std::string("hola"));
+    CHECK_EQ(l.mostrar(0, 0, 2), std::string("hola"));
+    CHECK(!l.mostrar(0, 0, 0).empty());
+    CHECK(!l.mostrar(0, 0, 3).empty());
+}

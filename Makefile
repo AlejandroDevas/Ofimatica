@@ -31,6 +31,7 @@ ifeq ($(OS),Windows_NT)
 # Windows (MSYS2, UCRT64 o CLANGARM64): un .exe por programa, sin DLL de FLTK,
 # libjpeg ni zlib (todo estatico).
 EXE             = .exe
+WINDRES        ?= windres
 CXX_PLATAFORMA  = -D_USE_MATH_DEFINES
 LIBS            = $(shell $(FLTK_CONFIG) --use-images --ldstaticflags) -ljpeg -lz -static
 LIBS_PRUEBAS    = -ljpeg -lz -lshell32 -static
@@ -41,7 +42,7 @@ RES_CALC        = datos/windows/calc.o
 RES_PRESENTA    = datos/windows/presenta.o
 VER_PARTES      = $(subst ., ,$(VERSION))
 datos/windows/%.o: datos/windows/%.rc $(wildcard datos/windows/*.ico)
-	windres --codepage=65001 -I datos/windows -DVER_MAYOR=$(word 1,$(VER_PARTES)) \
+	$(WINDRES) --codepage=65001 -I datos/windows -DVER_MAYOR=$(word 1,$(VER_PARTES)) \
 		-DVER_MENOR=$(word 2,$(VER_PARTES)) -DVER_PARCHE=$(word 3,$(VER_PARTES)) $< -o $@
 else
 EXE             =

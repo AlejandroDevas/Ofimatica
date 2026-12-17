@@ -32,6 +32,8 @@ se comprueba abriendo sus archivos con LibreOffice.
   negro y lo elegido en amarillo. El documento sigue en blanco con letra negra.
   Vale para todos los programas y se recuerda. Si la ventana ya no entra en la
   pantalla, se achica sola.
+- En Windows la configuración se guarda en `%APPDATA%\mi_ofimatica` y las copias
+  del autoguardado en `%LOCALAPPDATA%\mi_ofimatica`.
 - Desde la terminal, cada programa abre el archivo que se le pase:
   `mi_ofimatica_calc cuentas.ods`. Con `--pdf entrada salida.pdf` convierte
   sin abrir ventana.
@@ -187,7 +189,13 @@ usa ODS (o CSV): Excel abre ODS sin problema.
 
 ## Instalar
 
-En Arch Linux: `cd packaging && makepkg -si`.
+En Linux, en una terminal:
+`curl -fsSL https://raw.githubusercontent.com/AlejandroDevas/Ofimatica/main/instalar.sh | sh`.
+En Windows, el instalador de la
+[última versión](https://github.com/AlejandroDevas/Ofimatica/releases/latest).
+Hay también `.deb`, `.tar.gz` y `.zip` portables (ver el README).
+
+En Arch Linux, desde el código: `cd packaging && makepkg -si`.
 En cualquier otra distribución, desde el código: `make && sudo make install`.
 Se necesitan FLTK 1.4 y zlib.
 

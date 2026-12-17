@@ -58,7 +58,11 @@ PRUEBA("config: valores y recientes") {
 PRUEBA("archivo: ruta absoluta") {
     CHECK_EQ(archivo::absoluta("/a/b.odt"), std::string("/a/b.odt"));
     std::string r = archivo::absoluta("./datos/x.ods");
+#ifdef _WIN32
+    CHECK(r.size() > 2 && r[1] == ':');   // "C:..."
+#else
     CHECK(r[0] == '/');
+#endif
     CHECK(r.size() > 12 && r.compare(r.size() - 12, 12, "/datos/x.ods") == 0);
 }
 

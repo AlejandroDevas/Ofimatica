@@ -578,7 +578,7 @@ void Calculo::combinarCeldas(bool combinar) {
     int h = hoja();
     if (combinar) {
         if (f1 == f2 && c1 == c2) { fl_message("Seleccione varias celdas para combinarlas."); return; }
-        if (static_cast<long>(f2 - f1 + 1) * (c2 - c1 + 1) > 100000) { fl_message("El rango es demasiado grande para combinarlo."); return; }
+        if (static_cast<long long>(f2 - f1 + 1) * (c2 - c1 + 1) > 100000) { fl_message("El rango es demasiado grande para combinarlo."); return; }
         bool hayMas = false;
         libro_.recorrer(h, [&](int f, int c, const std::string& crudo, const Formato&) {
             if (f >= f1 && f <= f2 && c >= c1 && c <= c2 && !(f == f1 && c == c1) && !crudo.empty()) hayMas = true;
@@ -679,7 +679,7 @@ void Calculo::rangoAFormatear(int& f1, int& c1, int& f2, int& c2) {
     tabla_->rango(f1, c1, f2, c2);
     // Una columna entera son 65 536 celdas: se recorta al area usada. Un rango
     // normal (aunque este vacio, para ponerle fondo o bordes) se respeta.
-    if (static_cast<long>(f2 - f1 + 1) * (c2 - c1 + 1) <= 100000) return;
+    if (static_cast<long long>(f2 - f1 + 1) * (c2 - c1 + 1) <= 100000) return;
     int uf, uc;
     libro_.areaUsada(hoja(), uf, uc);
     f2 = std::min(f2, std::max(uf, f1));

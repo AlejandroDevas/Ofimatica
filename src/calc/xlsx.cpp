@@ -268,7 +268,7 @@ struct LectorXlsx {
                     !Formula::leerCelda(ref.substr(dos + 1), f2, c2)) continue;
                 if (f2 < f1) std::swap(f1, f2);
                 if (c2 < c1) std::swap(c1, c2);
-                if (static_cast<long>(f2 - f1 + 1) * (c2 - c1 + 1) > 100000 || libro.combinadaEn(h, f1, c1)) continue;
+                if (static_cast<long long>(f2 - f1 + 1) * (c2 - c1 + 1) > 100000 || libro.combinadaEn(h, f1, c1)) continue;
                 libro.combinar(h, f1, c1, f2, c2);
             }
     }

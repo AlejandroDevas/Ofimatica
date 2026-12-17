@@ -504,7 +504,7 @@ struct LectorOds {
                     if (celda.nombre == "table:table-cell") {
                         int ancho = std::atoi(celda.attr("table:number-columns-spanned", "1").c_str());
                         int alto = std::atoi(celda.attr("table:number-rows-spanned", "1").c_str());
-                        if ((ancho > 1 || alto > 1) && static_cast<long>(std::max(ancho, 1)) * std::max(alto, 1) <= 100000)
+                        if ((ancho > 1 || alto > 1) && static_cast<long long>(std::max(ancho, 1)) * std::max(alto, 1) <= 100000)
                             for (int j = 0; j < rep; j++) unidas.push_back({fila, c + j, fila + std::max(alto, 1) - 1, c + j + std::max(ancho, 1) - 1});
                     }
                     bool vacia = celda.hijos.empty() && !celda.attr("office:value-type") && !celda.attr("table:formula");
