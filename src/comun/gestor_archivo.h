@@ -29,6 +29,7 @@ public:
 
     void nuevo();
     void abrir();
+    bool abrirRuta(const std::string& ruta);   // sin preguntar ni mostrar selector
     bool guardar();
     bool guardarComo();
     void salir();

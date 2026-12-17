@@ -130,5 +130,5 @@ void Calculo::actualizarBarra() {
 void Calculo::empezarEdicion(bool conservarTexto) {
     if (!conservarTexto) entrada_->value("");
     entrada_->take_focus();
-    entrada_->position(static_cast<int>(std::strlen(entrada_->value())));
+    entrada_->insert_position(static_cast<int>(std::strlen(entrada_->value())));
 }

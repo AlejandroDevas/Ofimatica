@@ -28,6 +28,7 @@ public:
     ~Calculo();
     void mostrar(int argc, char** argv);
     Fl_Window* ventana() { return window_; }
+    bool abrir(const std::string& ruta) { return gestor_->abrirRuta(ruta); }
 
 private:
     Fl_Window* window_;

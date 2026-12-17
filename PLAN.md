@@ -87,12 +87,12 @@ Cada fase termina con una corrida de `medir.sh` en la ASUS y una comparación co
 ## 5. Fases
 
 ### Fase 0: Cimientos (1–2 semanas)
-- [ ] Corregir `.gitignore` (`*.d`, `*.o`, `mi_ofimatica_*`) y quitar los `.d` del índice. Commitear la refactorización.
-- [ ] Convertir `comun/` en `libcomun.a`. Agregar `make test`.
-- [ ] Escribir pruebas unitarias sin GUI para `Hoja`: fórmulas, errores, ciclos y CSV de ida y vuelta. Con un `assert` casero basta; doctest es opcional.
-- [ ] Crear `scripts/desplegar.sh` y `scripts/medir.sh`.
-- [ ] **Medir en la ASUS** de dónde salen los ~100 MB: `pmap`, y probar una compilación de FLTK sin pango/Xft o con `-Os`. Anotar los resultados en `docs/rendimiento.md`.
-- [ ] Hacer que los programas abran el archivo pasado por la línea de comandos (`mi_ofimatica_texto archivo.txt`).
+- [x] Corregir `.gitignore` (`*.d`, `*.o`, `mi_ofimatica_*`) y quitar los `.d` del índice. Commitear la refactorización.
+- [x] Convertir `comun/` en `libcomun.a`. Agregar `make test`.
+- [x] Escribir pruebas unitarias sin GUI para `Hoja`: fórmulas, errores, ciclos y CSV de ida y vuelta. Con un `assert` casero basta; doctest es opcional.
+- [x] Crear `scripts/desplegar.sh` y `scripts/medir.sh`.
+- [x] **Medir en la ASUS** de dónde salen los ~100 MB: `pmap`, y probar una compilación de FLTK sin pango/Xft o con `-Os`. Anotar los resultados en `docs/rendimiento.md`.
+- [x] Hacer que los programas abran el archivo pasado por la línea de comandos (`mi_ofimatica_texto archivo.txt`).
 
 ### Fase 1: Procesador de texto usable (3–4 semanas)
 Primero un texto plano sólido:

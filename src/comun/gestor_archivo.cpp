@@ -55,15 +55,19 @@ void GestorArchivo::abrir() {
     if (!confirmarDescartar()) return;
     const char* f = fl_file_chooser("Abrir archivo", filtro_.c_str(), rutaActual_.c_str());
     if (!f) return;
-    std::string ruta = f;  // el puntero de fl_file_chooser es un buffer interno reutilizado
-    if (documento_.abrir(ruta)) {
-        poner_(documento_.contenido());
-        rutaActual_ = ruta;
-        documento_.setModificado(false);
-        actualizarTitulo();
-    } else {
+    abrirRuta(f);   // copia el texto: el puntero de fl_file_chooser es un buffer interno reutilizado
+}
+
+bool GestorArchivo::abrirRuta(const std::string& ruta) {
+    if (!documento_.abrir(ruta)) {
         fl_alert("No se pudo abrir el archivo:\n%s", ruta.c_str());
+        return false;
     }
+    poner_(documento_.contenido());
+    rutaActual_ = ruta;
+    documento_.setModificado(false);
+    actualizarTitulo();
+    return true;
 }
 
 bool GestorArchivo::guardar() {
