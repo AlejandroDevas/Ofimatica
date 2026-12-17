@@ -1,5 +1,6 @@
 #include "editor.h"
 #include "imagen_info.h"
+#include "jpeg.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -648,13 +649,22 @@ void EditorPresenta::insertarImagen() {
         const Fl_RGB_Image* base = dynamic_cast<const Fl_RGB_Image*>(img->image());
         Fl_Image* chica = base ? base->copy(nw, nh) : nullptr;
         Fl_RGB_Image* rgb = dynamic_cast<Fl_RGB_Image*>(chica);
-        std::string tmp = archivo::dirDatos() + "/imagen-" + std::to_string(getpid()) + ".png";
-        archivo::crearDirectorios(archivo::dirDatos());
-        if (rgb && fl_write_png(tmp.c_str(), rgb) == 0) archivo::leer(tmp, bytes);
-        archivo::borrar(tmp);
+        // Las fotos (JPEG) se quedan en JPEG: en PNG pesan de 3 a 5 veces mas. Lo
+        // demas va en PNG, que no pierde la transparencia ni el texto nitido.
+        bool foto = ext == "jpg" || ext == "jpeg";
+        if (rgb && foto) {
+            const unsigned char* px = reinterpret_cast<const unsigned char*>(rgb->data()[0]);
+            if (jpeg::codificar(px, rgb->w(), rgb->h(), rgb->d(), rgb->ld(), 85, bytes)) ext = "jpg";
+        }
+        if (bytes.empty()) {
+            std::string tmp = archivo::dirDatos() + "/imagen-" + std::to_string(getpid()) + ".png";
+            archivo::crearDirectorios(archivo::dirDatos());
+            if (rgb && fl_write_png(tmp.c_str(), rgb) == 0) archivo::leer(tmp, bytes);
+            archivo::borrar(tmp);
+            ext = "png";
+        }
         delete chica;
         iw = nw; ih = nh;
-        ext = "png";
     }
     img->release();
     if (bytes.empty()) { fl_alert("No se pudo preparar la imagen."); return; }

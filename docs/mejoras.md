@@ -43,7 +43,7 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
 - [ ] 10. Presentaciones: colores y fondo por diapositiva, temas, notas del
   orador, reordenar miniaturas arrastrando, varios estilos en un mismo cuadro.
 - [ ] 11. Presentaciones: importar PPTX (solo lectura).
-- [ ] 12. Guardar las fotos reducidas en JPEG con libjpeg (hoy en PNG, que pesa de 3 a 5 veces más).
+- [x] 12. Guardar las fotos reducidas en JPEG con libjpeg (hoy en PNG, que pesa de 3 a 5 veces más).
 - [ ] 13. Probar en la ASUS el pegado de calc a texto (con `xclip`).
 
 ## Prioridad baja

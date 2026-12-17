@@ -11,6 +11,7 @@
 #include "../src/texto/formatos_texto.h"
 #include "archivo.h"
 #include "imagen_info.h"
+#include "jpeg.h"
 #include "xml.h"
 #include "zip.h"
 
@@ -222,4 +223,28 @@ PRUEBA("robustez: tamaño de imagenes sin decodificar") {
     for (size_t n = 0; n < jpg.size(); n++) imagen_info::dimensiones(jpg.substr(0, n), w, h);
     for (size_t n = 0; n < 24; n++) CHECK(!imagen_info::dimensiones(png.substr(0, n), w, h));
     CHECK(!imagen_info::dimensiones("BM", w, h));
+}
+
+PRUEBA("jpeg: codificar fotos") {
+    const int W = 640, H = 480;
+    std::vector<unsigned char> rgb(W * H * 3), rgba(W * H * 4);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {   // un degradado, como una foto
+            unsigned char p[3] = {static_cast<unsigned char>(x * 255 / W), static_cast<unsigned char>(y * 255 / H), 128};
+            for (int k = 0; k < 3; k++) { rgb[(y * W + x) * 3 + k] = p[k]; rgba[(y * W + x) * 4 + k] = p[k]; }
+            rgba[(y * W + x) * 4 + 3] = 255;
+        }
+    std::string a, b;
+    CHECK(jpeg::codificar(rgb.data(), W, H, 3, 0, 85, a));
+    CHECK(jpeg::codificar(rgba.data(), W, H, 4, W * 4, 85, b));
+    int w, h;
+    CHECK(imagen_info::dimensiones(a, w, h));
+    CHECK_EQ(w, W); CHECK_EQ(h, H);
+    CHECK(a.size() < static_cast<size_t>(W * H / 4));   // mucho menos que los pixeles crudos
+    CHECK(a.size() > 1000);
+    CHECK(b.size() > 1000);
+    std::string c;
+    CHECK(!jpeg::codificar(rgb.data(), 0, H, 3, 0, 85, c));
+    CHECK(!jpeg::codificar(rgb.data(), W, H, 2, 0, 85, c));
+    std::cerr << "    [JPEG 640x480 calidad 85: " << a.size() / 1024 << " KB]\n";
 }

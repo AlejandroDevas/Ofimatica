@@ -20,7 +20,7 @@ OPT      ?= -O2
 FLTK_CXX := $(filter -I% -D%,$(shell fltk-config --use-images --cxxflags))
 CXXFLAGS  = -std=c++17 -march=x86-64 -mtune=generic $(OPT) -Wall -Wextra -MMD -MP -Isrc/comun $(FLTK_CXX)
 LDFLAGS  ?= -s -Wl,--as-needed
-LIBS      = $(shell fltk-config --use-images --ldflags) -lz -ldl
+LIBS      = $(shell fltk-config --use-images --ldflags) -ljpeg -lz -ldl
 
 # Codigo compartido por todos los modulos (biblioteca estatica: cada programa
 # solo enlaza los objetos que usa).
@@ -69,7 +69,7 @@ mi_ofimatica_presenta: $(OBJ_PRESENTA) $(LIBCOMUN)
 
 tests/bin/pruebas: $(OBJ_PRUEBAS) $(MODELOS) $(LIBCOMUN)
 	@mkdir -p tests/bin
-	$(CXX) $(LDFLAGS) -o $@ $^ -lz
+	$(CXX) $(LDFLAGS) -o $@ $^ -ljpeg -lz
 
 test: tests/bin/pruebas
 	./tests/bin/pruebas

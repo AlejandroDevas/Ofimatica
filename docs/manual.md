@@ -126,7 +126,8 @@ usa ODS (o CSV): Excel abre ODS sin problema.
 - **Formato**: letra más grande o más chica (Ctrl+] y Ctrl+[), negrita, viñetas, centrar.
 - **Insertar → Imagen** (Ctrl+Shift+I): PNG, JPEG, GIF o BMP. Las fotos grandes se
   reducen a 1366×768 al insertarlas. Así la presentación no ocupa cientos de MB
-  y se mueve rápido.
+  y se mueve rápido. Las fotos se guardan en JPEG; las capturas de pantalla y las
+  imágenes con transparencia, en PNG.
 - **Presentación → Desde el principio** (F5) o desde la diapositiva actual
   (Shift+F5). Para avanzar: flecha derecha, espacio, Enter o clic. Para
   retroceder: flecha izquierda o clic derecho. Esc termina.
