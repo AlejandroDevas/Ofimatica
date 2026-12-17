@@ -260,7 +260,7 @@ PRUEBA("presenta: estilos por partes en ODP y PPTX") {
     c.texto = "Precio  final: $10\nsubrayado";
     c.estilos = std::string(c.texto.size(), 'A');
     for (size_t i = 0; i < 6; i++) c.estilos[i] = 'B';             // "Precio" negrita
-    for (size_t i = 15; i < 18; i++) c.estilos[i] = 'D';           // "$10" cursiva
+    for (size_t i = 15; i < 18; i++) c.estilos[i] = 'D';           // "$10" negrita y cursiva
     for (size_t i = 19; i < c.texto.size(); i++) c.estilos[i] = 'E';   // linea 2 subrayada
     c.normalizarEstilos();
     std::string ruta = "/tmp/prueba_tramos.odp", error, aviso;

@@ -76,7 +76,7 @@ Presentacion presentacion() {
     Diapositiva d = Presentacion::dePlantilla(Presentacion::TITULO_Y_VINETAS);
     d.cajas[0].texto = "Puntos";
     d.cajas[1].texto = "uno\ndos\ntres";
-    d.cajas[1].estilos = "AAAABBBADDDD";   // "dos" en negrita, "tres" en cursiva
+    d.cajas[1].estilos = "AAAABBBACCCC";   // "dos" en negrita, "tres" en cursiva
     p.diapositivas.push_back(d);
     return p;
 }
