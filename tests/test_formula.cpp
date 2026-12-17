@@ -208,3 +208,32 @@ PRUEBA("formula: rendimiento de una cadena de 10000 celdas") {
     std::printf("    [cadena de 10000 celdas: %.1f ms para dos recalculos completos]\n", ms);
     CHECK(ms < 2000);
 }
+
+PRUEBA("formula: rellenar series, repeticiones y formulas") {
+    Libro l;
+    l.poner(0, 0, 0, "1");
+    l.poner(0, 1, 0, "3");
+    l.rellenar(0, 0, 0, 1, 0, 4, 0);
+    CHECK_EQ(l.crudo(0, 4, 0), std::string("9"));
+    l.poner(0, 0, 1, "lunes");
+    l.rellenar(0, 0, 1, 0, 1, 2, 1);
+    CHECK_EQ(l.crudo(0, 2, 1), std::string("lunes"));
+    l.poner(0, 0, 2, "=A1*2");
+    l.rellenar(0, 0, 2, 0, 2, 3, 2);
+    CHECK_EQ(l.crudo(0, 3, 2), std::string("=A4*2"));
+    CHECK_EQ(num(l, 3, 2), 14.0);
+    l.poner(0, 10, 0, "5");
+    l.rellenar(0, 10, 0, 10, 0, 10, 2);   // a la derecha, un solo numero: se repite
+    CHECK_EQ(l.crudo(0, 10, 2), std::string("5"));
+}
+
+PRUEBA("formula: TSV del portapapeles") {
+    auto t = Libro::leerTsv("a\tb\n\"con\ttab\"\t2\r\n");
+    CHECK_EQ(t.size(), static_cast<size_t>(2));
+    CHECK_EQ(t[1][0], std::string("con\ttab"));
+    CHECK_EQ(t[1][1], std::string("2"));
+    Libro l;
+    l.poner(0, 0, 0, "x");
+    l.poner(0, 0, 1, "=1+1");
+    CHECK_EQ(l.aTsv(0, 0, 0, 100, 100), std::string("x\t2\n"));
+}

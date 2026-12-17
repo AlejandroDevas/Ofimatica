@@ -32,7 +32,7 @@ OBJ_CALC  = $(CALC:.cpp=.o)
 # (codigo sin FLTK), por eso la lista de objetos de cada modulo es explicita.
 PRUEBAS     = $(wildcard tests/*.cpp)
 OBJ_PRUEBAS = $(PRUEBAS:.cpp=.o)
-MODELOS     = src/calc/formula.o src/calc/libro.o src/texto/doc_texto.o src/texto/odt.o src/texto/markdown.o src/texto/docx.o
+MODELOS     = src/calc/formula.o src/calc/libro.o src/calc/ods.o src/calc/xlsx.o src/texto/doc_texto.o src/texto/odt.o src/texto/markdown.o src/texto/docx.o
 
 OBJETOS   = $(OBJ_COMUN) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRUEBAS)
 DEPS      = $(OBJETOS:.o=.d)

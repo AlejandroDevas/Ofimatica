@@ -59,3 +59,25 @@ Claves: almacenamiento disperso (`unordered_map` por hoja), fórmulas compiladas
 una sola vez a un árbol, grafo de dependencias (celda → fórmulas que la leen, más
 una lista de rangos) y cálculo diferido sin recursión (pila propia), así que una
 cadena larga no agota la pila.
+
+## Fase 2b (2026-12-16): interfaz de la hoja de cálculo
+
+Medido en la ASUS con `scripts/medir.sh`:
+
+| Programa | Arranque | RSS |
+|---|---|---|
+| mi_ofimatica_calc | 188 ms | 20.3 MB |
+| mi_ofimatica_texto | 94 ms | 21.4 MB |
+
+Lo que se aprendió: `Fl_Table::row_height_all()` recalcula la tabla por cada
+fila, así que con 65 536 filas el programa no terminaba de arrancar. Se fija el
+alto con una sola fila y luego se amplía a 65 536 (FLTK copia el último alto).
+El arranque de calc sube de ~100 ms a ~190 ms por los vectores de alto y ancho
+de las 65 536 filas y 1 024 columnas. Está dentro del presupuesto (< 1 s).
+
+Probado en la ASUS con guiones de teclado y ratón:
+- copiar y pegar un rango con las fórmulas desplazadas;
+- negrita y selección con Shift;
+- arrastrar el asa de relleno (serie 3, 2 → 1, 0, −1, −2);
+- una hoja nueva con referencia a otra hoja;
+- Guardar como ODS. El archivo pasa `unzip -t` y se vuelve a abrir con las dos hojas.

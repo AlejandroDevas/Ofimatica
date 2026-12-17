@@ -1,8 +1,25 @@
 #include "calculo.h"
+#include <cmath>
 #include <cstring>
 #include <FL/Fl.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Check_Button.H>
+#include <FL/Fl_Choice.H>
+#include <FL/Fl_Menu_Item.H>
+#include <FL/Fl_Return_Button.H>
+#include <FL/Fl_Spinner.H>
 #include <FL/fl_ask.H>
+#include <FL/fl_draw.H>
 #include "archivo.h"
+#include "formatos_calc.h"
+#include "impresion_calc.h"
+
+namespace {
+const int ALTO_BARRA = 25;
+const int ALTO_PIE = 24;
+const size_t MAX_DESHACER = 200;
+Calculo* deMenu(void* v) { return static_cast<Calculo*>(v); }
+}
 
 int EntradaFormula::handle(int e) {
     if (e == FL_KEYBOARD) {
@@ -21,75 +38,167 @@ int EntradaFormula::handle(int e) {
     return Fl_Input::handle(e);
 }
 
-Calculo::Calculo(int w, int h, const char* titulo) : editando_(false) {
+bool Calculo::cargarEn(const std::string& ruta, Libro& libro, std::string& error) {
+    std::string ext = archivo::extension(ruta), aviso;
+    if (ext == "ods" || ext == "ots") return formatos::abrirOds(ruta, libro, error, aviso);
+    if (ext == "xlsx") return formatos::abrirXlsx(ruta, libro, error, aviso);
+    std::string csv;
+    if (!archivo::leer(ruta, csv)) { error = "No se pudo leer el archivo."; return false; }
+    libro.vaciar();
+    libro.deCsv(0, csv);
+    return true;
+}
+
+Calculo::Calculo(int w, int h, const char* titulo) {
+    libro_.regional = Regional::delSistema();
     window_ = new Fl_Window(w, h);
 
-    menu_ = new Fl_Menu_Bar(0, 0, w, 25);
+    menu_ = new Fl_Menu_Bar(0, 0, w, ALTO_BARRA);
 
-    etiquetaCelda_ = new Fl_Box(0, 25, 60, 25, "A1");
+    etiquetaCelda_ = new Fl_Box(0, ALTO_BARRA, 70, ALTO_BARRA, "A1");
     etiquetaCelda_->box(FL_THIN_DOWN_BOX);
     etiquetaCelda_->labelfont(FL_HELVETICA_BOLD);
 
-    entrada_ = new EntradaFormula(60, 25, w - 60, 25);
+    entrada_ = new EntradaFormula(70, ALTO_BARRA, w - 70, ALTO_BARRA);
     entrada_->when(FL_WHEN_CHANGED);
     entrada_->callback(cb_cambio, this);
 
-    tabla_ = new VistaTabla(0, 50, w, h - 50, &hoja_);
+    tabla_ = new VistaTabla(0, 2 * ALTO_BARRA, w, h - 2 * ALTO_BARRA - ALTO_PIE, &libro_);
+
+    int yPie = h - ALTO_PIE;
+    pestanas_ = new Fl_Group(0, yPie, w / 2, ALTO_PIE);
+    pestanas_->end();
+    estado_ = new Fl_Box(w / 2, yPie, w - w / 2, ALTO_PIE);
+    estado_->box(FL_THIN_DOWN_BOX);
+    estado_->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+    estado_->labelsize(12);
 
     window_->resizable(tabla_);
     window_->end();
 
+    auto aviso = [](std::string& err, const std::string& a) { if (!a.empty()) err = a; };
+    auto cargarOds = [this, aviso](const std::string& ruta, std::string& err) {
+        std::string a;
+        if (!formatos::abrirOds(ruta, libro_, err, a)) return false;
+        documentoNuevo();
+        aviso(err, a);
+        return true;
+    };
+    auto guardarOds = [this](const std::string& ruta, std::string& err) { return formatos::guardarOds(libro_, ruta, err); };
+    auto cargarXlsx = [this, aviso](const std::string& ruta, std::string& err) {
+        std::string a;
+        if (!formatos::abrirXlsx(ruta, libro_, err, a)) return false;
+        documentoNuevo();
+        aviso(err, a);
+        return true;
+    };
     auto cargarCsv = [this](const std::string& ruta, std::string& err) {
         std::string csv;
         if (!archivo::leer(ruta, csv)) { err = "No se pudo leer el archivo."; return false; }
-        editando_ = false;
-        int perdidas = hoja_.deCsv(0, csv);
-        tabla_->seleccionar(0, 0);
-        actualizarBarra();
-        tabla_->redraw();
+        libro_.vaciar();
+        int perdidas = libro_.deCsv(0, csv);
+        documentoNuevo();
         if (perdidas > 0)
             err = "Este archivo es más grande que la hoja. " + std::to_string(perdidas) +
                   " celdas con datos no caben y se perderán si guardas.";
         return true;
     };
     auto guardarCsv = [this](const std::string& ruta, std::string& err) {
-        if (!archivo::escribir(ruta, hoja_.aCsv(0))) { err = "No se pudo escribir (¿disco lleno o sin permiso?)."; return false; }
+        // con coma decimal, el separador es punto y coma (como lo espera LibreOffice en esa region)
+        if (!archivo::escribir(ruta, libro_.aCsv(hoja(), libro_.regional.comaDecimal ? ';' : ','))) {
+            err = "No se pudo escribir (¿disco lleno o sin permiso?).";
+            return false;
+        }
         return true;
     };
-    std::vector<FormatoArchivo> formatos = {{"Valores separados por comas", "csv", cargarCsv, guardarCsv}};
+    std::vector<FormatoArchivo> formatos = {
+        {"Hoja de cálculo ODF", "ods", cargarOds, guardarOds},
+        {"Valores separados por comas (solo la hoja actual)", "csv", cargarCsv, guardarCsv, true},
+        {"Libro de Excel", "xlsx", cargarXlsx, nullptr},
+    };
     gestor_.reset(new GestorArchivo(window_, titulo, "calc", formatos, [this]() {
-        editando_ = false;
-        hoja_.vaciar();
-        tabla_->seleccionar(0, 0);
-        actualizarBarra();
-        tabla_->redraw();
+        libro_.vaciar();
+        documentoNuevo();
     }));
     // guardar: primero se confirma lo que haya a medio escribir en la barra
     gestor_->antesDeGuardar([this]() { confirmarEdicion(); });
-    gestor_->agregarMenuArchivo(menu_);
-    gestor_->agregarSalir(menu_);
+    construirMenu();
 
-    tabla_->alMover   = [this](int f, int c) { irA(f, c); };
-    tabla_->alEditar  = [this]() { empezarEdicion(true); };
+    tabla_->alMover    = [this](int f, int c, bool ext) { irA(f, c, ext); };
+    tabla_->alEditar   = [this]() { empezarEdicion(true); };
     tabla_->alEscribir = [this]() { empezarEdicion(false); };
-    tabla_->alBorrar  = [this]() { borrarCelda(); };
+    tabla_->alBorrar   = [this]() { borrarSeleccion(); };
+    tabla_->alRellenar = [this](int f, int c) { rellenar(f, c); };
+    tabla_->alPegar    = [this](const char* t) { pegar(t); };
+    tabla_->alCambiarAncho = [this]() { gestor_->marcarModificado(); };
+    tabla_->alMenuContextual = [this](int x, int y) { menuContextual(x, y); };
     entrada_->alConfirmar = [this](int df, int dc) {
-        int f = tabla_->filaSel(), c = tabla_->colSel();
-        irA(f + df, c + dc);
+        irA(tabla_->filaSel() + df, tabla_->colSel() + dc);
         tabla_->take_focus();
     };
     entrada_->alCancelar = [this]() { cancelarEdicion(); };
 
+    reconstruirPestanas();
     actualizarBarra();
 }
 
 Calculo::~Calculo() {
-    delete window_;   // destruye menu_, barra y tabla antes que hoja_ (la tabla la lee al dibujar)
+    delete window_;   // destruye la tabla antes que libro_ (la tabla lo lee al dibujar)
 }
 
-void Calculo::mostrar(int argc, char** argv) {
-    (void)argc; (void)argv;   // los argumentos son archivos, no opciones de FLTK
-    window_->show();
+void Calculo::construirMenu() {
+    gestor_->agregarMenuArchivo(menu_);
+    menu_->add("Archivo/Imprimir...", FL_COMMAND + 'p', [](Fl_Widget*, void* v) { deMenu(v)->imprimir(); }, this);
+    menu_->add("Archivo/Exportar a PDF...", 0, [](Fl_Widget*, void* v) { deMenu(v)->exportarPdf(); }, this, FL_MENU_DIVIDER);
+    gestor_->agregarSalir(menu_);
+
+    menu_->add("Editar/Deshacer", FL_COMMAND + 'z', [](Fl_Widget*, void* v) { deMenu(v)->deshacer(); }, this);
+    menu_->add("Editar/Rehacer", FL_COMMAND + 'y', [](Fl_Widget*, void* v) { deMenu(v)->rehacer(); }, this, FL_MENU_DIVIDER);
+    menu_->add("Editar/Cortar", FL_COMMAND + 'x', [](Fl_Widget*, void* v) { deMenu(v)->copiar(true); }, this);
+    menu_->add("Editar/Copiar", FL_COMMAND + 'c', [](Fl_Widget*, void* v) { deMenu(v)->copiar(false); }, this);
+    menu_->add("Editar/Pegar", FL_COMMAND + 'v', [](Fl_Widget*, void* v) {
+        Calculo* c = deMenu(v);
+        Fl::paste(*c->tabla_, 1);   // llega como FL_PASTE a la tabla
+    }, this);
+    menu_->add("Editar/Borrar contenido", FL_Delete, [](Fl_Widget*, void* v) { deMenu(v)->borrarSeleccion(); }, this, FL_MENU_DIVIDER);
+    menu_->add("Editar/Rellenar hacia abajo", FL_COMMAND + 'd', [](Fl_Widget*, void* v) { deMenu(v)->rellenarHacia(true); }, this);
+    menu_->add("Editar/Rellenar a la derecha", FL_COMMAND + 'r', [](Fl_Widget*, void* v) { deMenu(v)->rellenarHacia(false); }, this, FL_MENU_DIVIDER);
+    menu_->add("Editar/Seleccionar todo", FL_COMMAND + 'a', [](Fl_Widget*, void* v) {
+        Calculo* c = deMenu(v);
+        int uf, uc;
+        c->libro_.areaUsada(c->hoja(), uf, uc);
+        c->confirmarEdicion();
+        c->tabla_->seleccionarRango(0, 0, std::max(uf, 0), std::max(uc, 0));
+        c->actualizarBarra();
+    }, this);
+
+    menu_->add("Formato/Celdas...", FL_COMMAND + '1', [](Fl_Widget*, void* v) { deMenu(v)->dialogoFormato(); }, this, FL_MENU_DIVIDER);
+    menu_->add("Formato/Negrita", FL_COMMAND + 'b', [](Fl_Widget*, void* v) { deMenu(v)->alternarNegrita(); }, this);
+    menu_->add("Formato/General", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerTipoFormato(Formato::GENERAL); }, this);
+    menu_->add("Formato/Número (1.234,50)", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerTipoFormato(Formato::NUMERO); }, this);
+    menu_->add("Formato/Moneda ($)", FL_COMMAND + FL_SHIFT + '4', [](Fl_Widget*, void* v) { deMenu(v)->ponerTipoFormato(Formato::MONEDA); }, this);
+    menu_->add("Formato/Porcentaje (%)", FL_COMMAND + FL_SHIFT + '5', [](Fl_Widget*, void* v) { deMenu(v)->ponerTipoFormato(Formato::PORCENTAJE); }, this);
+    menu_->add("Formato/Fecha", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerTipoFormato(Formato::FECHA); }, this, FL_MENU_DIVIDER);
+    menu_->add("Formato/Ancho de columna...", 0, [](Fl_Widget*, void* v) { deMenu(v)->anchoColumna(); }, this);
+
+    menu_->add("Hoja/Nueva hoja", FL_SHIFT + FL_F + 11, [](Fl_Widget*, void* v) { deMenu(v)->nuevaHoja(); }, this);
+    menu_->add("Hoja/Renombrar...", 0, [](Fl_Widget*, void* v) { deMenu(v)->renombrarHoja(); }, this);
+    menu_->add("Hoja/Eliminar", 0, [](Fl_Widget*, void* v) { deMenu(v)->eliminarHoja(); }, this, FL_MENU_DIVIDER);
+    menu_->add("Hoja/Anterior", FL_COMMAND + FL_Page_Up, [](Fl_Widget*, void* v) {
+        Calculo* c = deMenu(v);
+        if (c->hoja() > 0) c->cambiarHoja(c->hoja() - 1);
+    }, this);
+    menu_->add("Hoja/Siguiente", FL_COMMAND + FL_Page_Down, [](Fl_Widget*, void* v) {
+        Calculo* c = deMenu(v);
+        if (c->hoja() + 1 < c->libro_.hojas()) c->cambiarHoja(c->hoja() + 1);
+    }, this);
+
+    menu_->add("Datos/Ordenar de menor a mayor", 0, [](Fl_Widget*, void* v) { deMenu(v)->ordenar(true); }, this);
+    menu_->add("Datos/Ordenar de mayor a menor", 0, [](Fl_Widget*, void* v) { deMenu(v)->ordenar(false); }, this);
+}
+
+void Calculo::mostrar() {
+    window_->show();   // sin argv: los argumentos son archivos, no opciones de FLTK
     tabla_->take_focus();
 }
 
@@ -100,9 +209,19 @@ void Calculo::cb_cambio(Fl_Widget*, void* v) {
     c->gestor_->marcarModificado();
 }
 
-void Calculo::irA(int fila, int col) {
+void Calculo::documentoNuevo() {
+    editando_ = false;
+    deshacer_.clear();
+    rehacer_.clear();
+    copiado_ = Copiado();
+    tabla_->ponerHoja(0);
+    reconstruirPestanas();
+    actualizarBarra();
+}
+
+void Calculo::irA(int fila, int col, bool extender) {
     confirmarEdicion();   // si habia algo a medio escribir, se queda en la celda de donde sales
-    tabla_->seleccionar(fila, col);
+    tabla_->seleccionar(fila, col, extender);
     actualizarBarra();
 }
 
@@ -111,9 +230,8 @@ void Calculo::confirmarEdicion() {
     editando_ = false;
     int f = tabla_->filaSel(), c = tabla_->colSel();
     std::string nuevo = entrada_->value();
-    if (nuevo != hoja_.crudo(0, f, c)) {
-        hoja_.poner(0, f, c, nuevo);
-        tabla_->redraw();
+    if (nuevo != libro_.crudo(hoja(), f, c)) {
+        cambiar(f, c, f, c, [&]() { libro_.poner(hoja(), f, c, nuevo); });
     }
 }
 
@@ -123,23 +241,429 @@ void Calculo::cancelarEdicion() {
     tabla_->take_focus();
 }
 
-void Calculo::borrarCelda() {
+void Calculo::empezarEdicion(bool conservarTexto) {
+    if (!conservarTexto) entrada_->value("");
+    entrada_->take_focus();
+    entrada_->insert_position(static_cast<int>(std::strlen(entrada_->value())));
+}
+
+void Calculo::actualizarBarra() {
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
     int f = tabla_->filaSel(), c = tabla_->colSel();
-    if (hoja_.crudo(0, f, c).empty()) return;
-    hoja_.poner(0, f, c, "");
+    std::string etiqueta = Libro::nombreCelda(f, c);
+    if (tabla_->rangoMultiple()) etiqueta = Libro::nombreCelda(f1, c1) + ":" + Libro::nombreCelda(f2, c2);
+    etiquetaCelda_->copy_label(etiqueta.c_str());
+    entrada_->value(libro_.crudo(hoja(), f, c).c_str());
+    actualizarEstado();
+}
+
+// Barra de estado: error de sintaxis de la formula, o suma y promedio del rango.
+void Calculo::actualizarEstado() {
+    int f = tabla_->filaSel(), c = tabla_->colSel();
+    std::string err = libro_.errorDeFormula(hoja(), f, c);
+    if (!err.empty()) textoEstado_ = "Error en la fórmula: " + err + "  ";
+    else if (tabla_->rangoMultiple()) {
+        int f1, c1, f2, c2;
+        tabla_->rango(f1, c1, f2, c2);
+        double suma = 0;
+        long numeros = 0, llenas = 0;
+        for (const Libro::CeldaGuardada& g : libro_.copiarRango(hoja(), f1, c1, f2, c2)) {
+            if (g.crudo.empty()) continue;
+            llenas++;
+            Valor v = libro_.valor(hoja(), g.f, g.c);
+            if (v.tipo == Valor::NUMERO) { suma += v.num; numeros++; }
+        }
+        Formato general;
+        textoEstado_ = "Cuenta: " + std::to_string(llenas);
+        if (numeros) textoEstado_ += "   Suma: " + libro_.numeroATexto(suma, general) +
+                                     "   Promedio: " + libro_.numeroATexto(suma / numeros, general);
+        textoEstado_ += "  ";
+    } else textoEstado_ = "";
+    estado_->label(textoEstado_.c_str());
+    estado_->redraw();
+}
+
+// ---- hojas --------------------------------------------------------------------------------
+
+void Calculo::cb_pestana(Fl_Widget* w, void* v) {
+    Calculo* c = static_cast<Calculo*>(v);
+    int h = static_cast<int>(w->argument());
+    if (h < 0) { c->nuevaHoja(); return; }
+    if (Fl::event_button() == 3 || Fl::event_clicks() > 0) {
+        c->cambiarHoja(h);
+        c->renombrarHoja();
+        return;
+    }
+    c->cambiarHoja(h);
+}
+
+void Calculo::reconstruirPestanas() {
+    pestanas_->clear();
+    pestanas_->begin();
+    int x = pestanas_->x() + 2;
+    fl_font(FL_HELVETICA, 12);
+    for (int h = 0; h < libro_.hojas(); h++) {
+        int w = static_cast<int>(fl_width(libro_.nombreHoja(h).c_str())) + 20;
+        Fl_Button* b = new Fl_Button(x, pestanas_->y() + 1, w, ALTO_PIE - 2);
+        b->copy_label(libro_.nombreHoja(h).c_str());
+        b->labelsize(12);
+        b->box(h == hoja() ? FL_DOWN_BOX : FL_UP_BOX);
+        if (h == hoja()) { b->color(FL_WHITE); b->labelfont(FL_HELVETICA_BOLD); }
+        b->argument(h);
+        b->callback(cb_pestana, this);
+        b->tooltip("Doble clic: renombrar");
+        b->visible_focus(0);
+        x += w;
+    }
+    Fl_Button* mas = new Fl_Button(x, pestanas_->y() + 1, 24, ALTO_PIE - 2, "+");
+    mas->argument(-1);
+    mas->callback(cb_pestana, this);
+    mas->tooltip("Nueva hoja");
+    mas->visible_focus(0);
+    pestanas_->end();
+    pestanas_->redraw();
+}
+
+void Calculo::cambiarHoja(int h) {
+    if (h == hoja()) return;
+    confirmarEdicion();
+    tabla_->ponerHoja(h);
+    reconstruirPestanas();
+    actualizarBarra();
+    tabla_->take_focus();
+}
+
+void Calculo::nuevaHoja() {
+    confirmarEdicion();
+    int h = libro_.agregarHoja();
+    gestor_->marcarModificado();
+    tabla_->ponerHoja(h);
+    reconstruirPestanas();
+    actualizarBarra();
+}
+
+void Calculo::renombrarHoja() {
+    const char* r = fl_input("Nombre de la hoja:", libro_.nombreHoja(hoja()).c_str());
+    if (!r || libro_.nombreHoja(hoja()) == r) return;
+    if (!libro_.renombrarHoja(hoja(), r)) {
+        fl_alert("No se puede usar ese nombre: está vacío, ya existe o tiene alguno de estos caracteres: [ ] * ? : / \\ ' !");
+        return;
+    }
+    gestor_->marcarModificado();
+    reconstruirPestanas();
+    actualizarBarra();   // las formulas que nombraban la hoja cambiaron
+    tabla_->redraw();
+}
+
+void Calculo::eliminarHoja() {
+    if (libro_.hojas() <= 1) { fl_alert("El libro debe tener al menos una hoja."); return; }
+    int r = fl_choice("¿Eliminar la hoja «%s»? Esto no se puede deshacer.", "Cancelar", "Eliminar", nullptr,
+                      libro_.nombreHoja(hoja()).c_str());
+    if (r != 1) return;
+    editando_ = false;
+    int h = hoja();
+    libro_.eliminarHoja(h);
+    deshacer_.clear();   // los pasos guardados apuntan a indices de hoja que cambiaron
+    rehacer_.clear();
+    gestor_->marcarModificado();
+    tabla_->ponerHoja(std::min(h, libro_.hojas() - 1));
+    reconstruirPestanas();
+    actualizarBarra();
+}
+
+// ---- deshacer ------------------------------------------------------------------------------
+
+void Calculo::cambiar(int f1, int c1, int f2, int c2, const std::function<void()>& fn) {
+    Cambio c;
+    c.hoja = hoja();
+    c.f1 = f1; c.c1 = c1; c.f2 = f2; c.c2 = c2;
+    c.antes = libro_.copiarRango(c.hoja, f1, c1, f2, c2);
+    fn();
+    c.despues = libro_.copiarRango(c.hoja, f1, c1, f2, c2);
+    deshacer_.push_back(std::move(c));
+    if (deshacer_.size() > MAX_DESHACER) deshacer_.erase(deshacer_.begin());
+    rehacer_.clear();
+    gestor_->marcarModificado();
+    tabla_->redraw();
+    actualizarEstado();
+}
+
+void Calculo::aplicar(const Cambio& c, bool haciaAtras) {
+    editando_ = false;
+    if (c.hoja != hoja() && c.hoja < libro_.hojas()) { tabla_->ponerHoja(c.hoja); reconstruirPestanas(); }
+    libro_.restaurarRango(c.hoja, c.f1, c.c1, c.f2, c.c2, haciaAtras ? c.antes : c.despues);
+    tabla_->seleccionarRango(c.f1, c.c1, c.f2, c.c2);
     gestor_->marcarModificado();
     actualizarBarra();
     tabla_->redraw();
 }
 
-void Calculo::actualizarBarra() {
-    int f = tabla_->filaSel(), c = tabla_->colSel();
-    etiquetaCelda_->copy_label(Libro::nombreCelda(f, c).c_str());
-    entrada_->value(hoja_.crudo(0, f, c).c_str());
+void Calculo::deshacer() {
+    if (editando_) { cancelarEdicion(); return; }
+    if (deshacer_.empty()) return;
+    Cambio c = std::move(deshacer_.back());
+    deshacer_.pop_back();
+    aplicar(c, true);
+    rehacer_.push_back(std::move(c));
 }
 
-void Calculo::empezarEdicion(bool conservarTexto) {
-    if (!conservarTexto) entrada_->value("");
-    entrada_->take_focus();
-    entrada_->insert_position(static_cast<int>(std::strlen(entrada_->value())));
+void Calculo::rehacer() {
+    if (rehacer_.empty()) return;
+    Cambio c = std::move(rehacer_.back());
+    rehacer_.pop_back();
+    aplicar(c, false);
+    deshacer_.push_back(std::move(c));
+}
+
+// ---- edicion de rangos ------------------------------------------------------------------------
+
+void Calculo::borrarSeleccion() {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    if (libro_.copiarRango(hoja(), f1, c1, f2, c2).empty()) return;
+    cambiar(f1, c1, f2, c2, [&]() {
+        for (const Libro::CeldaGuardada& g : libro_.copiarRango(hoja(), f1, c1, f2, c2))
+            libro_.poner(hoja(), g.f, g.c, "");   // el formato se queda
+    });
+    actualizarBarra();
+}
+
+void Calculo::copiar(bool cortar) {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    copiado_.tsv = libro_.aTsv(hoja(), f1, c1, f2, c2);
+    if (copiado_.tsv.empty()) copiado_.tsv = "\n";
+    copiado_.hoja = hoja();
+    copiado_.f1 = f1; copiado_.c1 = c1; copiado_.f2 = f2; copiado_.c2 = c2;
+    copiado_.celdas = libro_.copiarRango(hoja(), f1, c1, f2, c2);
+    Fl::copy(copiado_.tsv.c_str(), static_cast<int>(copiado_.tsv.size()), 1);   // portapapeles
+    Fl::copy(copiado_.tsv.c_str(), static_cast<int>(copiado_.tsv.size()), 0);   // seleccion (clic central)
+    if (cortar) borrarSeleccion();
+}
+
+void Calculo::pegar(const char* texto) {
+    if (!texto || !*texto) return;
+    confirmarEdicion();
+    int f0 = tabla_->filaSel(), c0 = tabla_->colSel();
+    if (copiado_.hoja >= 0 && copiado_.tsv == texto) {
+        // vino de esta ventana: se pegan formulas (desplazadas) y formatos
+        int df = f0 - copiado_.f1, dc = c0 - copiado_.c1;
+        int f2 = std::min(Libro::FILAS - 1, copiado_.f2 + df), c2 = std::min(Libro::COLUMNAS - 1, copiado_.c2 + dc);
+        cambiar(f0, c0, f2, c2, [&]() {
+            std::vector<Libro::CeldaGuardada> nuevas;
+            for (Libro::CeldaGuardada g : copiado_.celdas) {
+                g.crudo = libro_.desplazar(g.crudo, df, dc);
+                g.f += df;
+                g.c += dc;
+                if (g.f < Libro::FILAS && g.c < Libro::COLUMNAS) nuevas.push_back(g);
+            }
+            libro_.restaurarRango(hoja(), f0, c0, f2, c2, nuevas);
+        });
+        tabla_->seleccionarRango(f0, c0, f2, c2);
+        actualizarBarra();
+        return;
+    }
+    // texto de otro programa: tabla separada por tabuladores
+    auto filas = Libro::leerTsv(texto);
+    if (filas.empty()) return;
+    size_t ancho = 0;
+    for (auto& f : filas) ancho = std::max(ancho, f.size());
+    int f2 = std::min(Libro::FILAS - 1, f0 + static_cast<int>(filas.size()) - 1);
+    int c2 = std::min(Libro::COLUMNAS - 1, c0 + static_cast<int>(ancho) - 1);
+    cambiar(f0, c0, f2, c2, [&]() {
+        for (int i = 0; f0 + i <= f2; i++)
+            for (int j = 0; c0 + j <= c2; j++)
+                libro_.poner(hoja(), f0 + i, c0 + j, j < static_cast<int>(filas[i].size()) ? filas[i][j] : "");
+    });
+    tabla_->seleccionarRango(f0, c0, f2, c2);
+    actualizarBarra();
+}
+
+void Calculo::rellenar(int hastaF, int hastaC) {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    int a = std::min(f1, hastaF), b = std::max(f2, hastaF), p = std::min(c1, hastaC), q = std::max(c2, hastaC);
+    if (a == f1 && b == f2 && p == c1 && q == c2) return;
+    cambiar(a, p, b, q, [&]() { libro_.rellenar(hoja(), f1, c1, f2, c2, hastaF, hastaC); });
+    tabla_->seleccionarRango(a, p, b, q);
+    actualizarBarra();
+}
+
+// Ctrl+D / Ctrl+R: copia la primera fila (o columna) del rango al resto.
+void Calculo::rellenarHacia(bool abajo) {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    if (abajo && f2 == f1) { if (f1 == 0) return; f1--; }   // una sola fila: copia la de arriba
+    if (!abajo && c2 == c1) { if (c1 == 0) return; c1--; }
+    cambiar(f1, c1, f2, c2, [&]() {
+        for (int f = abajo ? f1 + 1 : f1; f <= f2; f++)
+            for (int c = abajo ? c1 : c1 + 1; c <= c2; c++) {
+                int fo = abajo ? f1 : f, co = abajo ? c : c1;
+                libro_.ponerFormato(hoja(), f, c, libro_.formato(hoja(), fo, co));
+                libro_.poner(hoja(), f, c, libro_.desplazar(libro_.crudo(hoja(), fo, co), f - fo, c - co));
+            }
+    });
+    actualizarBarra();
+}
+
+void Calculo::ordenar(bool ascendente) {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    if (!tabla_->rangoMultiple()) {
+        // sin rango: toda el area usada, por la columna activa (con la primera fila como titulo si es texto)
+        int uf, uc;
+        libro_.areaUsada(hoja(), uf, uc);
+        if (uf < 1) return;
+        f1 = 0; c1 = 0; f2 = uf; c2 = uc;
+        Valor v0 = libro_.valor(hoja(), 0, tabla_->colSel()), v1 = libro_.valor(hoja(), 1, tabla_->colSel());
+        if (v0.tipo == Valor::TEXTO && v1.tipo != Valor::TEXTO) f1 = 1;
+    }
+    int clave = tabla_->colSel();
+    cambiar(f1, c1, f2, c2, [&]() { libro_.ordenar(hoja(), f1, c1, f2, c2, clave, ascendente); });
+    actualizarBarra();
+}
+
+// ---- formato ---------------------------------------------------------------------------------
+
+void Calculo::alternarNegrita() {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    bool poner = !libro_.formato(hoja(), tabla_->filaSel(), tabla_->colSel()).negrita;
+    int uf, uc;
+    libro_.areaUsada(hoja(), uf, uc);
+    f2 = std::min(f2, std::max(uf, f1));   // una columna entera no crea 65 536 celdas
+    c2 = std::min(c2, std::max(uc, c1));
+    cambiar(f1, c1, f2, c2, [&]() {
+        for (int f = f1; f <= f2; f++)
+            for (int c = c1; c <= c2; c++) {
+                Formato fmt = libro_.formato(hoja(), f, c);
+                fmt.negrita = poner;
+                libro_.ponerFormato(hoja(), f, c, fmt);
+            }
+    });
+}
+
+void Calculo::ponerTipoFormato(Formato::Tipo t) {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    int uf, uc;
+    libro_.areaUsada(hoja(), uf, uc);
+    f2 = std::min(f2, std::max(uf, f1));
+    c2 = std::min(c2, std::max(uc, c1));
+    cambiar(f1, c1, f2, c2, [&]() {
+        for (int f = f1; f <= f2; f++)
+            for (int c = c1; c <= c2; c++) {
+                Formato fmt = libro_.formato(hoja(), f, c);
+                fmt.tipo = t;
+                fmt.decimales = t == Formato::PORCENTAJE ? 0 : 2;
+                libro_.ponerFormato(hoja(), f, c, fmt);
+            }
+    });
+}
+
+void Calculo::dialogoFormato() {
+    confirmarEdicion();
+    Formato actual = libro_.formato(hoja(), tabla_->filaSel(), tabla_->colSel());
+    Fl_Window d(320, 200, "Formato de celdas");
+    Fl_Choice tipo(110, 15, 190, 25, "Tipo:");
+    tipo.add("General|Número|Porcentaje|Moneda|Fecha|Texto");
+    tipo.value(actual.tipo);
+    Fl_Spinner dec(110, 50, 70, 25, "Decimales:");
+    dec.range(0, 10);
+    dec.step(1);
+    dec.value(actual.decimales);
+    Fl_Choice alin(110, 85, 190, 25, "Alineación:");
+    alin.add("Automática|Izquierda|Centro|Derecha");
+    alin.value(actual.alineacion);
+    Fl_Check_Button neg(110, 118, 190, 25, "Negrita");
+    neg.value(actual.negrita);
+    Fl_Button cancelar(110, 160, 90, 28, "Cancelar");
+    Fl_Return_Button aceptar(210, 160, 90, 28, "Aceptar");
+    d.end();
+    d.set_modal();
+    int resultado = 0;
+    cancelar.callback([](Fl_Widget* w, void* r) { *static_cast<int*>(r) = 2; w->window()->hide(); }, &resultado);
+    aceptar.callback([](Fl_Widget* w, void* r) { *static_cast<int*>(r) = 1; w->window()->hide(); }, &resultado);
+    d.show();
+    while (d.shown()) Fl::wait();
+    if (resultado != 1) return;
+
+    Formato nuevo;
+    nuevo.tipo = static_cast<Formato::Tipo>(tipo.value());
+    nuevo.decimales = static_cast<int>(dec.value());
+    nuevo.alineacion = static_cast<Formato::Alineacion>(alin.value());
+    nuevo.negrita = neg.value() != 0;
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    int uf, uc;
+    libro_.areaUsada(hoja(), uf, uc);
+    f2 = std::min(f2, std::max(uf, f1));
+    c2 = std::min(c2, std::max(uc, c1));
+    cambiar(f1, c1, f2, c2, [&]() {
+        for (int f = f1; f <= f2; f++)
+            for (int c = c1; c <= c2; c++) libro_.ponerFormato(hoja(), f, c, nuevo);
+    });
+    actualizarBarra();
+}
+
+void Calculo::anchoColumna() {
+    int c = tabla_->colSel();
+    std::string actual = std::to_string(libro_.anchoColumna(hoja(), c));
+    const char* r = fl_input("Ancho de la columna %s (en pixeles):", actual.c_str(), Formula::nombreColumna(c).c_str());
+    if (!r) return;
+    int w = std::atoi(r);
+    if (w < 12 || w > 2000) { fl_alert("El ancho debe estar entre 12 y 2000."); return; }
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    for (int k = c1; k <= std::min(c2, c1 + 200); k++) {
+        libro_.ponerAnchoColumna(hoja(), k, w);
+        tabla_->col_width(k, w);
+    }
+    gestor_->marcarModificado();
+    tabla_->redraw();
+}
+
+// ---- menu contextual, impresion -----------------------------------------------------------------
+
+void Calculo::menuContextual(int x, int y) {
+    Fl_Menu_Item items[] = {
+        {"Cortar", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+        {"Copiar", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+        {"Pegar", 0, nullptr, nullptr, FL_MENU_DIVIDER, 0, 0, 0, 0},
+        {"Borrar contenido", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+        {"Formato de celdas...", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+        {nullptr, 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+    };
+    (void)x; (void)y;
+    const Fl_Menu_Item* m = items->popup(Fl::event_x(), Fl::event_y());
+    if (!m) return;
+    int i = static_cast<int>(m - items);
+    switch (i) {
+        case 0: copiar(true); break;
+        case 1: copiar(false); break;
+        case 2: Fl::paste(*tabla_, 1); break;
+        case 3: borrarSeleccion(); break;
+        case 4: dialogoFormato(); break;
+    }
+}
+
+void Calculo::imprimir() {
+    confirmarEdicion();
+    std::string err;
+    if (!impresion_calc::imprimir(libro_, hoja(), err) && !err.empty()) fl_alert("%s", err.c_str());
+}
+
+void Calculo::exportarPdf() {
+    confirmarEdicion();
+    std::string sugerido = gestor_->ruta().empty() ? "hoja.pdf" : archivo::cambiarExtension(archivo::nombre(gestor_->ruta()), "pdf");
+    std::string err;
+    if (!impresion_calc::exportarPdf(libro_, hoja(), sugerido, err) && !err.empty()) fl_alert("%s", err.c_str());
 }

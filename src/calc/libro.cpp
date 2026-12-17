@@ -442,6 +442,100 @@ void Libro::ordenar(int h, int f1, int c1, int f2, int c2, int colClave, bool as
     restaurarRango(h, f1, c1, f2, c2, nuevas);
 }
 
+void Libro::rellenar(int h, int f1, int c1, int f2, int c2, int hastaF, int hastaC) {
+    bool vertical = hastaF < f1 || hastaF > f2;
+    if (!vertical && hastaC >= c1 && hastaC <= c2) return;
+    int largo = vertical ? f2 - f1 + 1 : c2 - c1 + 1;   // celdas de origen en la direccion de relleno
+    int ancho = vertical ? c2 - c1 + 1 : f2 - f1 + 1;
+    bool haciaAtras = vertical ? hastaF < f1 : hastaC < c1;
+    int destino = vertical ? (haciaAtras ? f1 - hastaF : hastaF - f2) : (haciaAtras ? c1 - hastaC : hastaC - c2);
+    for (int k = 0; k < ancho; k++) {
+        auto celda = [&](int i, int& f, int& c) {   // i: posicion a lo largo (0 = primera del origen)
+            f = vertical ? f1 + i : f1 + k;
+            c = vertical ? c1 + k : c1 + i;
+        };
+        // serie numerica: todas las celdas de origen son numeros escritos (no formulas)
+        std::vector<double> nums;
+        for (int i = 0; i < largo; i++) {
+            int f, c;
+            celda(i, f, c);
+            double d;
+            if (esFormula(h, f, c) || !esNumero(crudo(h, f, c), d)) { nums.clear(); break; }
+            nums.push_back(d);
+        }
+        double paso = 0;
+        if (nums.size() >= 2) {
+            // regresion lineal simple: con 1,2,3 da paso 1; con 2,4 da 2
+            double n = static_cast<double>(nums.size()), sx = 0, sy = 0, sxy = 0, sxx = 0;
+            for (size_t i = 0; i < nums.size(); i++) { sx += i; sy += nums[i]; sxy += i * nums[i]; sxx += double(i) * i; }
+            paso = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+        }
+        for (int j = 1; j <= destino; j++) {
+            int i = haciaAtras ? -j : largo - 1 + j;                 // posicion destino
+            int origen = ((i % largo) + largo) % largo;              // celda que se repite
+            int fo, co, fd, cd;
+            celda(origen, fo, co);
+            celda(i, fd, cd);
+            if (!dentro(fd, cd)) continue;
+            ponerFormato(h, fd, cd, formato(h, fo, co));
+            if (nums.size() >= 2) {
+                double v = haciaAtras ? nums.front() - paso * j : nums.back() + paso * j;
+                char buf[40];
+                std::snprintf(buf, sizeof buf, "%.15g", v);
+                std::string t = buf;
+                if (regional.comaDecimal) std::replace(t.begin(), t.end(), '.', ',');
+                poner(h, fd, cd, t);
+            } else {
+                poner(h, fd, cd, desplazar(crudo(h, fo, co), fd - fo, cd - co));
+            }
+        }
+    }
+}
+
+std::string Libro::aTsv(int h, int f1, int c1, int f2, int c2) {
+    int uf, uc;
+    areaUsada(h, uf, uc);
+    f2 = std::min(f2, uf);
+    c2 = std::min(c2, uc);
+    std::string out;
+    for (int f = f1; f <= f2; f++) {
+        for (int c = c1; c <= c2; c++) {
+            if (c > c1) out += '\t';
+            std::string t = mostrar(h, f, c);
+            if (t.find_first_of("\t\n\"") != std::string::npos) {
+                std::string q = "\"";
+                for (char ch : t) { if (ch == '"') q += '"'; q += ch; }
+                t = q + "\"";
+            }
+            out += t;
+        }
+        out += '\n';
+    }
+    return out;
+}
+
+std::vector<std::vector<std::string>> Libro::leerTsv(const std::string& texto) {
+    std::vector<std::vector<std::string>> filas(1);
+    std::string campo;
+    bool comillas = false;
+    for (size_t i = 0; i < texto.size(); i++) {
+        char ch = texto[i];
+        if (comillas) {
+            if (ch == '"') {
+                if (i + 1 < texto.size() && texto[i + 1] == '"') { campo += '"'; i++; }
+                else comillas = false;
+            } else campo += ch;
+        } else if (ch == '"' && campo.empty()) comillas = true;
+        else if (ch == '\t') { filas.back().push_back(campo); campo.clear(); }
+        else if (ch == '\r') {}
+        else if (ch == '\n') { filas.back().push_back(campo); campo.clear(); filas.emplace_back(); }
+        else campo += ch;
+    }
+    if (!campo.empty() || !filas.back().empty()) filas.back().push_back(campo);
+    if (filas.back().empty()) filas.pop_back();
+    return filas;
+}
+
 std::string Libro::desplazar(const std::string& texto, int df, int dc) const {
     if (texto.size() < 2 || texto[0] != '=') return texto;
     Formula fx = Formula::compilar(texto.substr(1), regional);

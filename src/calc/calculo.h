@@ -3,7 +3,9 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 #include <FL/Fl_Box.H>
+#include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Window.H>
@@ -20,35 +22,85 @@ public:
     int handle(int e) override;
 };
 
-// Modulo de hoja de calculo. Solo se ocupa de la ventana y la edicion de celdas;
-// abrir, guardar y avisos de cambios los resuelve GestorArchivo (guarda en CSV).
+// Modulo de hoja de calculo: ventana, edicion de celdas, portapapeles, deshacer,
+// formatos y hojas. Abrir y guardar lo resuelve GestorArchivo (ODS nativo, CSV).
 class Calculo {
 public:
     Calculo(int w, int h, const char* titulo);
     ~Calculo();
-    void mostrar(int argc, char** argv);
+    void mostrar();
     Fl_Window* ventana() { return window_; }
     bool abrir(const std::string& ruta) { return gestor_->abrirRuta(ruta); }
     bool ofrecerRecuperacion() { return gestor_->ofrecerRecuperacion(); }
 
+    // Para la linea de comandos (--pdf) y las pruebas: cargar sin ventana.
+    static bool cargarEn(const std::string& ruta, Libro& libro, std::string& error);
+
 private:
+    // Un paso de deshacer: el rango antes y despues del cambio.
+    struct Cambio {
+        int hoja, f1, c1, f2, c2;
+        std::vector<Libro::CeldaGuardada> antes, despues;
+    };
+    // Lo ultimo que se copio desde esta ventana: si el portapapeles trae el mismo
+    // texto, se pegan las formulas y formatos y no solo lo que se veia.
+    struct Copiado {
+        std::string tsv;
+        int hoja = -1, f1 = 0, c1 = 0, f2 = 0, c2 = 0;
+        std::vector<Libro::CeldaGuardada> celdas;
+    };
+
     Fl_Window* window_;
     Fl_Menu_Bar* menu_;
     Fl_Box* etiquetaCelda_;
     EntradaFormula* entrada_;
     VistaTabla* tabla_;
-    Libro hoja_;
+    Fl_Group* pestanas_;
+    Fl_Box* estado_;
+    Libro libro_;
     std::unique_ptr<GestorArchivo> gestor_;
-    bool editando_;   // hay texto escrito en la barra que todavia no se confirmo
+    bool editando_ = false;   // hay texto escrito en la barra que todavia no se confirmo
+    std::vector<Cambio> deshacer_, rehacer_;
+    Copiado copiado_;
+    std::string textoEstado_;
 
     static void cb_cambio(Fl_Widget*, void* v);
+    static void cb_pestana(Fl_Widget* w, void* v);
 
-    void irA(int fila, int col);
+    int hoja() const { return tabla_->hoja(); }
+    void construirMenu();
+    void irA(int fila, int col, bool extender = false);
     void confirmarEdicion();
     void cancelarEdicion();
-    void borrarCelda();
-    void actualizarBarra();
     void empezarEdicion(bool conservarTexto);
+    void actualizarBarra();
+    void actualizarEstado();
+    void reconstruirPestanas();
+    void cambiarHoja(int h);
+    void documentoNuevo();    // tras abrir o vaciar
+
+    // Hace fn() registrando el rango para poder deshacerlo.
+    void cambiar(int f1, int c1, int f2, int c2, const std::function<void()>& fn);
+    void deshacer();
+    void rehacer();
+    void aplicar(const Cambio& c, bool haciaAtras);
+
+    void borrarSeleccion();
+    void copiar(bool cortar);
+    void pegar(const char* texto);
+    void rellenar(int hastaF, int hastaC);
+    void rellenarHacia(bool abajo);
+    void dialogoFormato();
+    void alternarNegrita();
+    void ponerTipoFormato(Formato::Tipo t);
+    void anchoColumna();
+    void ordenar(bool ascendente);
+    void nuevaHoja();
+    void renombrarHoja();
+    void eliminarHoja();
+    void menuContextual(int x, int y);
+    void imprimir();
+    void exportarPdf();
 };
 
 #endif

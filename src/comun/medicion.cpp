@@ -1,3 +1,4 @@
+#include <cctype>
 #include "medicion.h"
 #include <FL/Fl.H>
 #include <FL/Fl_PNG_Image.H>
@@ -98,9 +99,10 @@ int teclaPorNombre(const std::string& n) {
         {"Return", FL_Enter}, {"Tab", FL_Tab}, {"BackSpace", FL_BackSpace}, {"Delete", FL_Delete},
         {"Escape", FL_Escape}, {"Left", FL_Left}, {"Right", FL_Right}, {"Up", FL_Up}, {"Down", FL_Down},
         {"Home", FL_Home}, {"End", FL_End}, {"PageUp", FL_Page_Up}, {"PageDown", FL_Page_Down},
-        {"F2", FL_F + 2}, {"F3", FL_F + 3}, {"F5", FL_F + 5}, {"space", ' '},
+        {"space", ' '},
     };
     for (auto& t : tabla) if (n == t.nombre) return t.keysym;
+    if (n.size() >= 2 && n[0] == 'F' && std::isdigit(static_cast<unsigned char>(n[1]))) return FL_F + std::atoi(n.c_str() + 1);
     if (n.size() == 1) return static_cast<unsigned char>(n[0]);
     return 0;
 }

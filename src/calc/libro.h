@@ -81,6 +81,13 @@ public:
     void restaurarRango(int h, int f1, int c1, int f2, int c2, const std::vector<CeldaGuardada>& celdas);
     // Ordena las filas f1..f2 (columnas c1..c2) por la columna clave.
     void ordenar(int h, int f1, int c1, int f2, int c2, int colClave, bool ascendente);
+    // Rellena desde el rango origen hasta (hastaF, hastaC), hacia abajo o a la derecha
+    // (o arriba / izquierda si queda antes). Una serie de numeros sigue el paso
+    // (1, 2 -> 3, 4...); lo demas se repite, con las formulas desplazadas.
+    void rellenar(int h, int f1, int c1, int f2, int c2, int hastaF, int hastaC);
+    // Texto separado por tabuladores (lo que se muestra), para el portapapeles.
+    std::string aTsv(int h, int f1, int c1, int f2, int c2);
+    static std::vector<std::vector<std::string>> leerTsv(const std::string& texto);
     // "=A1+$B$2" desplazada df filas y dc columnas; el texto que no es formula queda igual.
     std::string desplazar(const std::string& texto, int df, int dc) const;
 

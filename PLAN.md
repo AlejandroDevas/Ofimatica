@@ -115,12 +115,12 @@ Rendimiento:
 
 Funciones:
 - [x] Operadores `^ & = <> < > <= >=`; funciones SI/IF, Y, O, CONTAR, CONTARA, REDONDEAR, ABS, HOY y CONCATENAR.
-- [ ] Referencias absolutas y relativas (`$A$1`), copiar/pegar y rellenar arrastrando que ajuste las referencias.
-- [ ] Deshacer y rehacer, y seleccionar rangos con Shift + flechas o arrastrando el ratón.
-- [ ] Formato de celda (decimales, %, moneda, alineación, negrita) y ancho de columna persistente.
+- [x] Referencias absolutas y relativas (`$A$1`), copiar/pegar y rellenar arrastrando que ajuste las referencias.
+- [x] Deshacer y rehacer, y seleccionar rangos con Shift + flechas o arrastrando el ratón.
+- [x] Formato de celda (decimales, %, moneda, alineación, negrita) y ancho de columna persistente.
 - [x] Configuración regional: coma decimal y `;` como separador de argumentos y de CSV.
-- [ ] Varias hojas (pestañas) y ordenar por columna.
-- [ ] Guardar y abrir **ODS**; CSV sigue disponible.
+- [x] Varias hojas (pestañas) y ordenar por columna.
+- [x] Guardar y abrir **ODS**; CSV sigue disponible.
 - [x] Prueba de rendimiento: 10 000 filas con fórmulas en cadena deben recalcular en menos de 100 ms en la ASUS.
 
 ### Fase 3: Presentaciones (4–5 semanas)
