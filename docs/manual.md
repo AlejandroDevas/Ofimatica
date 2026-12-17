@@ -95,6 +95,8 @@ se separan con `;`.
   Separar celdas** (Ctrl+Shift+M) las vuelve a separar. Las flechas saltan la
   combinada entera; no se puede ordenar un rango que tenga celdas combinadas.
 - **Hoja → Fijar primera fila**: los títulos quedan a la vista al bajar por la tabla.
+  Es de cada hoja y se guarda en el archivo (LibreOffice y Excel la respetan; al
+  abrir sus archivos se toma si tienen congelada justo la primera fila).
 - Ancho de columna: arrastra el borde de la letra de la columna, o **Formato → Ancho de columna**.
 - **Hoja → Insertar / Eliminar filas** (Ctrl++ y Ctrl+-) y columnas (con Shift):
   actúan sobre las filas o columnas del rango elegido, y también están en el menú del

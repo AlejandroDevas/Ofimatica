@@ -32,6 +32,7 @@ void VistaTabla::anchosPorDefecto() {
 
 void VistaTabla::ponerHoja(int h) {
     hoja_ = h;
+    fijarPrimeraFila(libro_->filaFija(h));
     anchosPorDefecto();
     for (auto& kv : libro_->anchosColumnas(h)) col_width(kv.first, kv.second);
     fSel_ = cSel_ = fAnc_ = cAnc_ = 0;

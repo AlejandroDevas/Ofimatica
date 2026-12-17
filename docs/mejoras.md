@@ -40,8 +40,8 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
 - [x] 8. Hoja: bordes, colores de fondo y de letra (en ODS de ida y vuelta y
   leídos de XLSX), fijar la primera fila y combinar celdas (cada celda dibuja
   su parte de la combinada; ODS de ida y vuelta, leídas de XLSX, impresas y
-  validadas con LibreOffice). Pendiente: guardar en el archivo que la fila está
-  fija.
+  validadas con LibreOffice). La fila fija es de cada hoja y se guarda en ODS
+  (settings.xml, como LibreOffice) y se lee de XLSX.
 - [x] 9. Arranque: se investigó. Los 65 536 filas cuestan 15 ms; el resto es
   cargar bibliotecas (~70 ms) y la primera fuente de Xft/fontconfig (~70 ms),
   igual en los cuatro programas. La medición anterior no esperaba al primer

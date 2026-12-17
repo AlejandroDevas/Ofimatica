@@ -73,6 +73,9 @@ public:
     int anchoColumna(int h, int c) const;
     void ponerAnchoColumna(int h, int c, int ancho);
     const std::map<int, int>& anchosColumnas(int h) const { return hojas_[h].anchos; }
+    // La primera fila queda a la vista al bajar (se guarda en el archivo).
+    bool filaFija(int h) const { return h >= 0 && h < hojas() && hojas_[h].filaFija; }
+    void ponerFilaFija(int h, bool si) { if (h >= 0 && h < hojas()) hojas_[h].filaFija = si; }
 
     // ---- celdas combinadas: el rango se ve como una sola celda, la de arriba a la
     // izquierda (la unica con contenido)
@@ -127,6 +130,7 @@ public:
             std::vector<CeldaGuardada> celdas;
             std::map<int, int> anchos;
             std::vector<Combinada> combinadas;
+            bool filaFija = false;
         };
         std::vector<HojaGuardada> hojas;
     };
@@ -164,6 +168,7 @@ private:
         std::unordered_map<uint32_t, Celda> celdas;
         std::map<int, int> anchos;
         std::vector<Combinada> combinadas;
+        bool filaFija = false;
     };
     struct DepRango { int h, f1, c1, f2, c2; uint64_t formula; };
 

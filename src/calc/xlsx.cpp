@@ -196,6 +196,14 @@ struct LectorXlsx {
                 for (int k = std::max(0, a); k <= b && k < Libro::COLUMNAS; k++)
                     libro.ponerAnchoColumna(h, k, static_cast<int>(ancho * 7 + 5));
             }
+        // <sheetViews><sheetView><pane ySplit="1" state="frozen"/>: la primera fila fija
+        if (const xml::Nodo* sv = raiz.hijo("sheetViews"))
+            for (const xml::Nodo& v : sv->hijos)
+                if (const xml::Nodo* pane = v.nombre == "sheetView" ? v.hijo("pane") : nullptr) {
+                    std::string estado = pane->attr("state", "split");
+                    if ((estado == "frozen" || estado == "frozenSplit") && std::atof(pane->attr("ySplit", "0").c_str()) == 1.0)
+                        libro.ponerFilaFija(h, true);
+                }
         const xml::Nodo* sd = raiz.hijo("sheetData");
         if (!sd) return;
         struct Compartida { int f, c; std::string texto; };

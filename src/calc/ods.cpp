@@ -293,7 +293,39 @@ bool guardarOds(Libro& libro, const std::string& ruta, std::string& error) {
     s.abrir("style:style").attr("style:name", "Default").attr("style:family", "table-cell").cerrar();
     s.cerrar();
     s.cerrar();
-    return odf::guardar(ruta, odf::MIME_HOJA, w.resultado(), s.resultado(), {}, error);
+    // la primera fila fija va en settings.xml, como la guarda LibreOffice
+    std::vector<zip::Entrada> extras;
+    bool algunaFija = false;
+    for (int h = 0; h < libro.hojas(); h++) algunaFija = algunaFija || libro.filaFija(h);
+    if (algunaFija) {
+        xml::Escritor c;
+        c.abrir("office:document-settings").attr("xmlns:office", "urn:oasis:names:tc:opendocument:xmlns:office:1.0")
+         .attr("xmlns:config", "urn:oasis:names:tc:opendocument:xmlns:config:1.0").attr("office:version", "1.3");
+        c.abrir("office:settings").abrir("config:config-item-set").attr("config:name", "ooo:view-settings");
+        c.abrir("config:config-item-map-indexed").attr("config:name", "Views").abrir("config:config-item-map-entry");
+        c.abrir("config:config-item").attr("config:name", "ViewId").attr("config:type", "string").texto("view1").cerrar();
+        c.abrir("config:config-item-map-named").attr("config:name", "Tables");
+        auto item = [&](const char* nombre, const char* tipo, int valor) {
+            c.abrir("config:config-item").attr("config:name", nombre).attr("config:type", tipo).texto(std::to_string(valor)).cerrar();
+        };
+        for (int h = 0; h < libro.hojas(); h++) {
+            if (!libro.filaFija(h)) continue;
+            c.abrir("config:config-item-map-entry").attr("config:name", libro.nombreHoja(h));
+            item("HorizontalSplitMode", "short", 0);
+            item("VerticalSplitMode", "short", 2);      // filas: congeladas
+            item("HorizontalSplitPosition", "int", 0);
+            item("VerticalSplitPosition", "int", 1);    // debajo de la fila 1
+            item("ActiveSplitRange", "short", 2);
+            item("PositionLeft", "int", 0);
+            item("PositionRight", "int", 0);
+            item("PositionTop", "int", 0);
+            item("PositionBottom", "int", 1);
+            c.cerrar();
+        }
+        c.cerrar().cerrar().cerrar().cerrar().cerrar().cerrar();
+        extras.push_back({"settings.xml", c.resultado(), true});
+    }
+    return odf::guardar(ruta, odf::MIME_HOJA, w.resultado(), s.resultado(), extras, error);
 }
 
 // ---- lectura -------------------------------------------------------------------------
@@ -519,6 +551,32 @@ bool abrirOds(const std::string& ruta, Libro& libro, std::string& error, std::st
         if (primera) { h = 0; libro.renombrarHoja(0, t.attr("table:name", "Hoja1")); primera = false; }
         else h = libro.agregarHoja(t.attr("table:name", ""));
         l.tabla(t, h);
+    }
+    // filas congeladas (settings.xml): solo se entiende "la primera fila"
+    std::string datos, err;
+    xml::Nodo ajustes;
+    if (paquete.leer("settings.xml", datos) && xml::analizar(datos, ajustes, err)) {
+        std::vector<const xml::Nodo*> pila = {&ajustes};
+        while (!pila.empty()) {
+            const xml::Nodo* n = pila.back();
+            pila.pop_back();
+            if (n->nombre == "config:config-item-map-named" && n->attr("config:name", "") == "Tables") {
+                for (const xml::Nodo& e : n->hijos) {
+                    if (e.nombre != "config:config-item-map-entry") continue;
+                    int modo = 0, pos = 0;
+                    for (const xml::Nodo& it : e.hijos) {
+                        if (it.nombre != "config:config-item") continue;
+                        std::string nombre = it.attr("config:name", "");
+                        if (nombre == "VerticalSplitMode") modo = std::atoi(it.textoTodo().c_str());
+                        else if (nombre == "VerticalSplitPosition") pos = std::atoi(it.textoTodo().c_str());
+                    }
+                    int h = libro.buscarHoja(e.attr("config:name", ""));
+                    if (h >= 0 && modo == 2 && pos == 1) libro.ponerFilaFija(h, true);
+                }
+                continue;
+            }
+            for (const xml::Nodo& h : n->hijos) pila.push_back(&h);
+        }
     }
     if (l.descartadas) aviso = std::to_string(l.descartadas) + " celdas con datos no caben en la hoja (" +
                                std::to_string(Libro::FILAS) + " filas x " + std::to_string(Libro::COLUMNAS) +

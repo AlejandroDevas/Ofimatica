@@ -609,6 +609,7 @@ Libro::Instantanea Libro::instantanea() const {
         g.nombre = hojas_[h].nombre;
         g.anchos = hojas_[h].anchos;
         g.combinadas = hojas_[h].combinadas;
+        g.filaFija = hojas_[h].filaFija;
         recorrer(h, [&](int f, int c, const std::string& crudo, const Formato& fmt) { g.celdas.push_back({f, c, crudo, fmt}); });
         r.hojas.push_back(std::move(g));
     }
@@ -623,6 +624,7 @@ void Libro::restaurar(const Instantanea& ins) {
         h.nombre = g.nombre;
         h.anchos = g.anchos;
         h.combinadas = g.combinadas;
+        h.filaFija = g.filaFija;
         hojas_.push_back(std::move(h));
     }
     if (hojas_.empty()) { vaciar(); return; }

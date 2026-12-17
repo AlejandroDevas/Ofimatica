@@ -202,7 +202,11 @@ void Calculo::construirMenu() {
     menu_->add("Hoja/Fijar primera fila", 0, [](Fl_Widget* w, void* v) {
         Calculo* c = deMenu(v);
         const Fl_Menu_Item* it = static_cast<Fl_Menu_Bar*>(w)->mvalue();
-        c->tabla_->fijarPrimeraFila(it && it->value());
+        bool si = it && it->value();
+        if (si == c->libro_.filaFija(c->hoja())) return;
+        c->libro_.ponerFilaFija(c->hoja(), si);
+        c->tabla_->fijarPrimeraFila(si);
+        c->gestor_->marcarModificado();
     }, this, FL_MENU_TOGGLE | FL_MENU_DIVIDER);
     menu_->add("Hoja/Nueva hoja", FL_SHIFT + FL_F + 11, [](Fl_Widget*, void* v) { deMenu(v)->nuevaHoja(); }, this);
     menu_->add("Hoja/Renombrar...", 0, [](Fl_Widget*, void* v) { deMenu(v)->renombrarHoja(); }, this);
@@ -324,6 +328,10 @@ void Calculo::cb_pestana(Fl_Widget* w, void* v) {
 }
 
 void Calculo::reconstruirPestanas() {
+    // la marca de "Fijar primera fila" es de cada hoja
+    if (Fl_Menu_Item* it = const_cast<Fl_Menu_Item*>(menu_->find_item("Hoja/Fijar primera fila"))) {
+        if (libro_.filaFija(hoja())) it->set(); else it->clear();
+    }
     pestanas_->clear();
     pestanas_->begin();
     int x = pestanas_->x() + 2;

@@ -62,6 +62,7 @@ void libro(Libro& l) {
     l.ponerFormato(0, 0, 0, f);
     l.poner(0, 8, 0, "Resumen del mes");
     l.combinar(0, 8, 0, 9, 2);   // A9:C10
+    l.ponerFilaFija(0, true);
     int h = l.agregarHoja("Mis datos");
     l.poner(h, 0, 0, "=Hoja1!B4*2");
     l.poner(h, 1, 0, "=SI(A1>10,\"alto\",\"bajo\")");
@@ -124,6 +125,7 @@ void comprobarLibro(const std::string& ruta, bool ods) {
     revisar(m && m->f1 == 8 && m->c1 == 0 && m->f2 == 9 && m->c2 == 2 && l.combinadas(0).size() == 1,
             "A9:C10 sigue combinada");
     revisar(l.crudo(0, 8, 0) == "Resumen del mes", "con su texto");
+    revisar(l.filaFija(0) && (l.hojas() < 2 || !l.filaFija(1)), "la primera fila de Hoja1 sigue fija (y la de la otra no)");
 }
 
 void comprobarPresentacion(const std::string& ruta, bool odp) {

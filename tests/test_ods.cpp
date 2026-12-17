@@ -259,3 +259,61 @@ PRUEBA("celdas combinadas: ODS ida y vuelta, como LibreOffice y XLSX") {
     CHECK(m && m->f1 == 1 && m->c1 == 3);
     archivo::borrar(ruta);
 }
+
+PRUEBA("primera fila fija: ODS ida y vuelta, settings de LibreOffice y XLSX") {
+    Libro l;
+    l.poner(0, 0, 0, "x");
+    int h = l.agregarHoja("Datos");
+    l.poner(h, 0, 0, "Mes");
+    l.ponerFilaFija(h, true);
+    l.insertarFilas(h, 3, 1);                          // no se pierde al mover filas
+    CHECK(l.filaFija(h));
+    CHECK(!l.filaFija(0));
+    std::string ruta = "/tmp/prueba_fija.ods", error, aviso;
+    CHECK(formatos::guardarOds(l, ruta, error));
+    Libro r;
+    CHECK(formatos::abrirOds(ruta, r, error, aviso));
+    CHECK(!r.filaFija(0));
+    CHECK(r.filaFija(1));
+    archivo::borrar(ruta);
+
+    // LibreOffice con tres filas congeladas en una hoja y una en otra: solo la segunda cuenta
+    std::string content =
+        "<?xml version=\"1.0\"?><office:document-content><office:body><office:spreadsheet>"
+        "<table:table table:name=\"A\"><table:table-row><table:table-cell/></table:table-row></table:table>"
+        "<table:table table:name=\"B\"><table:table-row><table:table-cell/></table:table-row></table:table>"
+        "</office:spreadsheet></office:body></office:document-content>";
+    std::string ajustes =
+        "<office:document-settings><office:settings><config:config-item-set config:name=\"ooo:view-settings\">"
+        "<config:config-item-map-indexed config:name=\"Views\"><config:config-item-map-entry>"
+        "<config:config-item-map-named config:name=\"Tables\">"
+        "<config:config-item-map-entry config:name=\"A\"><config:config-item config:name=\"VerticalSplitMode\" config:type=\"short\">2</config:config-item>"
+        "<config:config-item config:name=\"VerticalSplitPosition\" config:type=\"int\">3</config:config-item></config:config-item-map-entry>"
+        "<config:config-item-map-entry config:name=\"B\"><config:config-item config:name=\"VerticalSplitMode\" config:type=\"short\">2</config:config-item>"
+        "<config:config-item config:name=\"VerticalSplitPosition\" config:type=\"int\">1</config:config-item></config:config-item-map-entry>"
+        "</config:config-item-map-named></config:config-item-map-entry></config:config-item-map-indexed>"
+        "</config:config-item-set></office:settings></office:document-settings>";
+    CHECK(archivo::escribir(ruta = "/tmp/prueba_fija_lo.ods",
+                            zip::crear({{"mimetype", "application/vnd.oasis.opendocument.spreadsheet", false},
+                                        {"content.xml", content, true}, {"settings.xml", ajustes, true}})));
+    Libro lo;
+    CHECK(formatos::abrirOds(ruta, lo, error, aviso));
+    CHECK(!lo.filaFija(0));
+    CHECK(lo.filaFija(1));
+    archivo::borrar(ruta);
+
+    std::string wb = "<workbook><sheets><sheet name=\"H\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"I\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>";
+    std::string rels = "<Relationships><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/>"
+                       "<Relationship Id=\"rId2\" Target=\"worksheets/sheet2.xml\"/></Relationships>";
+    std::string s1 = "<worksheet><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/>"
+                     "</sheetView></sheetViews><sheetData/></worksheet>";
+    std::string s2 = "<worksheet><sheetViews><sheetView><pane ySplit=\"1\" state=\"split\"/></sheetView></sheetViews><sheetData/></worksheet>";
+    CHECK(archivo::escribir(ruta = "/tmp/prueba_fija.xlsx",
+                            zip::crear({{"xl/workbook.xml", wb, true}, {"xl/_rels/workbook.xml.rels", rels, true},
+                                        {"xl/worksheets/sheet1.xml", s1, true}, {"xl/worksheets/sheet2.xml", s2, true}})));
+    Libro x;
+    CHECK(formatos::abrirXlsx(ruta, x, error, aviso));
+    CHECK(x.filaFija(0));
+    CHECK(!x.filaFija(1));
+    archivo::borrar(ruta);
+}
