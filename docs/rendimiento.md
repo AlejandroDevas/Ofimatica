@@ -132,3 +132,16 @@ vieja que se quiera soportar, porque glibc solo es compatible hacia adelante.
 - **Pegar una tabla en el texto**: probado con pruebas unitarias. El pegado
   real entre dos programas no se pudo automatizar en la ASUS, porque no tiene
   `xclip` y el portapapeles de X desaparece al cerrar el programa que copió.
+
+## Archivos dañados (2026-12-16)
+
+- Límites: 256 MB por archivo, 64 MB por entrada del ZIP ya descomprimida,
+  2 millones de nodos XML (unos 240 MB de árbol) y 24 megapíxeles por imagen.
+  El tamaño de la imagen se lee de su cabecera antes de decodificarla.
+- `tests/test_robustez.cpp` daña ODT, DOCX, ODS, XLSX y ODP de unas 1 700 formas:
+  truncados, bytes cambiados y XML interno roto. `make asan` corre todo con
+  AddressSanitizer y UBSan. Con `FUZZ=40` se probaron unos 68 000 archivos
+  dañados sin errores de memoria.
+- Se arregló una búsqueda cuadrática en las entidades XML (`&` sin `;`):
+  2 millones de `&` ahora se leen en milisegundos.
+- En la ASUS, un ODS truncado y un archivo de 300 MB se rechazan con su mensaje.

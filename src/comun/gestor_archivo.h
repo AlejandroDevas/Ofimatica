@@ -51,7 +51,8 @@ public:
 
     void nuevo();
     void abrir();
-    bool abrirRuta(const std::string& ruta);   // sin preguntar ni mostrar selector
+    bool abrirRuta(const std::string& ruta);
+    static const long long MAX_ARCHIVO = 256LL << 20;   // mas que esto no se abre en un equipo con 2 GB   // sin preguntar ni mostrar selector
     bool guardar();
     bool guardarComo();
     void salir();
@@ -60,6 +61,7 @@ public:
     const std::string& ruta() const { return rutaActual_; }
 
 private:
+    bool cargarSeguro(int formato, const std::string& ruta, std::string& error);
     struct Reciente { GestorArchivo* gestor; std::string ruta; };
 
     Fl_Window* ventana_;

@@ -24,7 +24,7 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
   - fechas: FECHA, AHORA, DIA, MES, AÑO;
   - texto: IZQUIERDA, DERECHA, EXTRAE, ESPACIOS;
   - números: REDONDEAR.MAS y REDONDEAR.MENOS.
-- [ ] 4. Lectores a prueba de archivos dañados: límite al descomprimir (contra
+- [x] 4. Lectores a prueba de archivos dañados: límite al descomprimir (contra
   bombas ZIP) y pruebas con archivos corruptos o truncados.
 - [ ] 5. Buscar y reemplazar en la hoja de cálculo (Ctrl+F, Ctrl+H).
 

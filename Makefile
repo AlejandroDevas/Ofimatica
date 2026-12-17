@@ -2,6 +2,8 @@
 #
 #   make            compila todos los programas
 #   make test       compila y corre las pruebas (no necesitan pantalla)
+#   make asan       las mismas pruebas con AddressSanitizer y UBSan (lento; detecta
+#                   lecturas fuera de rango que una prueba normal no ve)
 #   make OPT=-Os    compila optimizando tamano en vez de velocidad
 #   make install    instala en $(PREFIX) (por defecto /usr/local; respeta DESTDIR)
 #   make uninstall  quita lo instalado
@@ -72,12 +74,20 @@ tests/bin/pruebas: $(OBJ_PRUEBAS) $(MODELOS) $(LIBCOMUN)
 test: tests/bin/pruebas
 	./tests/bin/pruebas
 
+# Compila todo de nuevo en un solo paso, sin tocar los .o normales.
+SAN = -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1
+asan:
+	@mkdir -p tests/bin
+	$(CXX) -std=c++17 $(SAN) -Isrc/comun $(FLTK_CXX) -o tests/bin/pruebas_asan \
+		$(OBJ_PRUEBAS:.o=.cpp) $(MODELOS:.o=.cpp) $(COMUN) $(LIBS)
+	UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ./tests/bin/pruebas_asan
+
 %.o: %.cpp
 	@echo "  CXX $<"
 	@$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	rm -f $(OBJETOS) $(DEPS) $(LIBCOMUN) $(PROGRAMAS) tests/bin/pruebas
+	rm -f $(OBJETOS) $(DEPS) $(LIBCOMUN) $(PROGRAMAS) tests/bin/pruebas tests/bin/pruebas_asan
 	rm -rf dist/estatico
 
 # ---- instalacion y paquetes -------------------------------------------------
@@ -126,4 +136,4 @@ estatico: $(OBJ_LANZADOR) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(LIBCOMUN)
 # asi que al editar un encabezado se recompila lo que lo usa.
 -include $(DEPS)
 
-.PHONY: all clean test install uninstall dist estatico
+.PHONY: asan all clean test install uninstall dist estatico

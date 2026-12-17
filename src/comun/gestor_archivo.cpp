@@ -1,3 +1,5 @@
+#include <new>
+#include <stdexcept>
 #include "gestor_archivo.h"
 #include <FL/Fl.H>
 #include <FL/Fl_File_Chooser.H>
@@ -107,6 +109,25 @@ void GestorArchivo::abrir() {
     abrirRuta(fc.value());   // copia el texto: value() apunta a un buffer interno
 }
 
+// Un archivo dañado o enorme no debe cerrar el programa (y perder lo de las otras
+// ventanas): sin memoria, se avisa como cualquier otro error.
+bool GestorArchivo::cargarSeguro(int f, const std::string& ruta, std::string& error) {
+    long long tam = archivo::tamano(ruta);
+    if (tam > MAX_ARCHIVO) {
+        error = "El archivo ocupa " + std::to_string(tam >> 20) + " MB; el máximo que se abre es " +
+                std::to_string(MAX_ARCHIVO >> 20) + " MB.";
+        return false;
+    }
+    try {
+        return formatos_[f].cargar(ruta, error);
+    } catch (const std::bad_alloc&) {
+        error = "No hay memoria suficiente para abrir este archivo.";
+    } catch (const std::exception& e) {
+        error = std::string("Error interno al leer el archivo: ") + e.what();
+    }
+    return false;
+}
+
 bool GestorArchivo::abrirRuta(const std::string& rutaDada) {
     // ruta absoluta: la de la linea de comandos puede ser relativa, y la lista de
     // recientes se usa desde otros programas y otras carpetas
@@ -119,7 +140,7 @@ bool GestorArchivo::abrirRuta(const std::string& rutaDada) {
     std::string error;
     fl_cursor(FL_CURSOR_WAIT);
     Fl::flush();
-    bool ok = formatos_[f].cargar(ruta, error);
+    bool ok = cargarSeguro(f, ruta, error);
     fl_cursor(FL_CURSOR_DEFAULT);
     if (!ok) {
         fl_alert("No se pudo abrir el archivo:\n%s\n\n%s", ruta.c_str(), error.c_str());
@@ -325,7 +346,7 @@ bool GestorArchivo::ofrecerRecuperacion() {
         if (resp == 0) continue;
         if (resp == 1) {
             std::string error;
-            if (formatos_[0].cargar(r, error)) {
+            if (cargarSeguro(0, r, error)) {
                 rutaActual_ = original;
                 formatoActual_ = original.empty() ? 0 : std::max(0, formatoPorExtension(original, true));
                 modificado_ = true;

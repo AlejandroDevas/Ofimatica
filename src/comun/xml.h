@@ -29,8 +29,10 @@ struct Nodo {
     std::string textoTodo() const;                            // todo el texto de adentro, concatenado
 };
 
-// Devuelve el elemento raiz del documento.
-bool analizar(const std::string& doc, Nodo& raiz, std::string& error);
+// Devuelve el elemento raiz del documento. maxNodos limita la memoria del arbol
+// (cada nodo ocupa ~120 bytes): un documento con mas se rechaza.
+const size_t MAX_NODOS = 2000000;
+bool analizar(const std::string& doc, Nodo& raiz, std::string& error, size_t maxNodos = MAX_NODOS);
 
 class Escritor {
 public:

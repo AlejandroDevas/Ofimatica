@@ -13,6 +13,7 @@ bool leer(const std::string& ruta, std::string& datos);
 bool escribir(const std::string& ruta, const std::string& datos);
 
 bool existe(const std::string& ruta);
+long long tamano(const std::string& ruta);   // en bytes; -1 si no existe
 bool borrar(const std::string& ruta);
 bool crearDirectorios(const std::string& ruta);   // como mkdir -p
 

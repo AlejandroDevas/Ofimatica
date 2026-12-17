@@ -17,6 +17,11 @@ struct Entrada {
 // Arma el ZIP completo en memoria.
 std::string crear(const std::vector<Entrada>& entradas);
 
+// Limites contra archivos dañados o hechos a proposito ("bombas ZIP"): en un
+// equipo con 2 GB, un archivo que se descomprime a gigas no debe colgarlo.
+const size_t MAX_ENTRADA = 64u << 20;    // una entrada descomprimida: 64 MB
+const size_t MAX_ARCHIVO = 256u << 20;   // el ZIP completo
+
 class Lector {
 public:
     bool abrir(const std::string& ruta, std::string& error);

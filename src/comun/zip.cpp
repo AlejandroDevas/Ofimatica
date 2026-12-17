@@ -89,6 +89,8 @@ std::string crear(const std::vector<Entrada>& entradas) {
 
 bool Lector::abrir(const std::string& ruta, std::string& error) {
     std::string d;
+    long long tam = archivo::tamano(ruta);
+    if (tam > static_cast<long long>(MAX_ARCHIVO)) { error = "El archivo es demasiado grande (más de 256 MB)."; return false; }
     if (!archivo::leer(ruta, d)) { error = "No se pudo leer el archivo."; return false; }
     return abrirDatos(std::move(d), error);
 }
@@ -120,6 +122,12 @@ bool Lector::abrirDatos(std::string datos, std::string& error) {
         if (local + 30 > datos_.size() || l32(datos_, local) != 0x04034b50) { error = "Una entrada del ZIP está dañada."; return false; }
         e.desplazamiento = local + 30 + l16(datos_, local + 26) + l16(datos_, local + 28);
         if (e.desplazamiento + e.comprimido > datos_.size()) { error = "El ZIP está incompleto."; return false; }
+        if (e.original > MAX_ENTRADA) {
+            error = "«" + e.nombre + "» ocupa más de 64 MB descomprimido: es demasiado para abrirlo aquí.";
+            return false;
+        }
+        // deflate no comprime mas de ~1032 a 1: si dice mas, el indice miente
+        if (e.metodo == 8 && e.original > e.comprimido * 1100 + 1024) { error = "El índice del ZIP está dañado."; return false; }
         entradas_.push_back(e);
         p += 46 + largoNombre + extra + comentario;
     }

@@ -40,6 +40,12 @@ bool existe(const std::string& ruta) {
     return stat(ruta.c_str(), &st) == 0;
 }
 
+long long tamano(const std::string& ruta) {
+    struct stat st;
+    if (stat(ruta.c_str(), &st) != 0) return -1;
+    return static_cast<long long>(st.st_size);
+}
+
 bool borrar(const std::string& ruta) { return std::remove(ruta.c_str()) == 0; }
 
 bool crearDirectorios(const std::string& ruta) {

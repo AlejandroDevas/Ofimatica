@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "xml.h"
 #include <cstdlib>
 #include <cstring>
@@ -76,7 +77,7 @@ void utf8(std::string& out, unsigned long cp) {
 
 class Analizador {
 public:
-    explicit Analizador(const std::string& s) : s_(s) {}
+    Analizador(const std::string& s, size_t maxNodos) : s_(s), maxNodos_(maxNodos) {}
 
     bool documento(Nodo& raiz, std::string& error) {
         saltarProlog();
@@ -88,7 +89,14 @@ public:
 private:
     const std::string& s_;
     size_t p_ = 0;
+    size_t maxNodos_, nodos_ = 0;
     std::string error_;
+
+    bool otroNodo() {
+        if (++nodos_ <= maxNodos_) return true;
+        error_ = "El documento es demasiado grande para abrirlo en este equipo.";
+        return false;
+    }
 
     bool empieza(const char* t) const { return s_.compare(p_, std::strlen(t), t) == 0; }
     void espacios() { while (p_ < s_.size() && std::strchr(" \t\r\n", s_[p_])) p_++; }
@@ -127,7 +135,10 @@ private:
         for (size_t i = ini; i < fin; i++) {
             char c = s_[i];
             if (c != '&') { out += c; continue; }
-            size_t pc = s_.find(';', i);
+            // el ';' tiene que estar cerca: buscarlo en todo el documento seria cuadratico
+            size_t pc = std::string::npos;
+            size_t lejos = std::min(fin, i + 13);
+            for (size_t k = i + 1; k < lejos; k++) if (s_[k] == ';') { pc = k; break; }
             if (pc == std::string::npos || pc > fin || pc - i > 12) { out += c; continue; }
             std::string ent = s_.substr(i + 1, pc - i - 1);
             if (ent == "lt") out += '<';
@@ -195,6 +206,7 @@ private:
                     p_ = fin + 3;
                     continue;
                 }
+                if (!otroNodo()) return false;
                 n.hijos.emplace_back();
                 if (!elemento(n.hijos.back(), profundidad + 1)) return false;
             } else {
@@ -202,6 +214,7 @@ private:
                 if (fin == std::string::npos) fin = s_.size();
                 std::string t;
                 decodificar(p_, fin, t);
+                if (!t.empty() && (n.hijos.empty() || !n.hijos.back().esTexto()) && !otroNodo()) return false;
                 agregarTexto(n, t);
                 p_ = fin;
             }
@@ -217,9 +230,11 @@ private:
 
 }  // namespace
 
-bool analizar(const std::string& doc, Nodo& raiz, std::string& error) {
+bool analizar(const std::string& doc, Nodo& raiz, std::string& error, size_t maxNodos) {
     raiz = Nodo();
-    return Analizador(doc).documento(raiz, error);
+    bool ok = Analizador(doc, maxNodos).documento(raiz, error);
+    if (!ok) raiz = Nodo();   // no dejar medio arbol ocupando memoria
+    return ok;
 }
 
 // ---- Escritor ----------------------------------------------------------------

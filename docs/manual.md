@@ -128,6 +128,10 @@ usa ODS (o CSV): Excel abre ODS sin problema.
 - Mi Texto usa un solo alto de línea, así que los títulos se ven del mismo alto que el
   texto en pantalla (en el PDF e impreso sí salen más grandes). No hay tablas ni
   imágenes dentro del texto.
+- No se abren archivos de más de 256 MB, ni documentos cuyo contenido
+  descomprimido pase de 64 MB, ni imágenes de más de 24 megapíxeles: en un
+  equipo con 2 GB colgarían la computadora. Un archivo dañado no cierra el
+  programa: se avisa qué parte está mal.
 - La hoja tiene 65 536 filas × 1 024 columnas. Un archivo más grande se abre
   hasta ese límite y avisa de lo que se pierde.
 - De los archivos de Office y LibreOffice se conserva lo que estos programas

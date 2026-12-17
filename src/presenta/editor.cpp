@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "imagen_info.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -615,6 +616,16 @@ void EditorPresenta::insertarImagen() {
     std::string ruta = fc.value();
     cfg.poner("general.ultimo_dir", archivo::directorio(ruta));
 
+    {
+        // mirar el tamaño antes de decodificar: una imagen de 20000 x 20000 son 1.6 GB
+        std::string cabecera, error;
+        int w, h;
+        if (archivo::leer(ruta, cabecera) && imagen_info::dimensiones(cabecera, w, h) &&
+            !imagen_info::aceptable(cabecera, error)) {
+            fl_alert("%s", error.c_str());
+            return;
+        }
+    }
     Fl_Shared_Image* img = Fl_Shared_Image::get(ruta.c_str());
     if (!img || img->w() <= 0) {
         if (img) img->release();

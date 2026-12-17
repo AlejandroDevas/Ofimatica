@@ -3,6 +3,7 @@
 #include <cmath>
 #include <FL/Fl_Device.H>
 #include <FL/Fl_JPEG_Image.H>
+#include "imagen_info.h"
 #include <FL/Fl_PNG_Image.H>
 #include <FL/fl_draw.H>
 
@@ -27,6 +28,8 @@ Fl_RGB_Image* Dibujante::imagen(const std::string& nombre) {
     const std::string& b = bytes->second;
     const unsigned char* datos = reinterpret_cast<const unsigned char*>(b.data());
     Fl_RGB_Image* img = nullptr;
+    std::string error;
+    if (!imagen_info::aceptable(b, error)) { originales_[nombre].reset(); return nullptr; }   // ni se intenta
     if (b.size() > 8 && b.compare(0, 4, "\x89PNG") == 0) img = new Fl_PNG_Image(nombre.c_str(), datos, static_cast<int>(b.size()));
     else if (b.size() > 3 && b.compare(0, 3, "\xFF\xD8\xFF") == 0) img = new Fl_JPEG_Image(nombre.c_str(), datos, static_cast<int>(b.size()));
     if (img && (img->fail() || img->w() <= 0)) { delete img; img = nullptr; }
