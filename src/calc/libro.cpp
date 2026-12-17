@@ -93,6 +93,53 @@ void Libro::vaciar() {
     hojas_.push_back(std::move(h));
 }
 
+// ---- celdas combinadas ---------------------------------------------------------------
+
+const Libro::Combinada* Libro::combinadaEn(int h, int f, int c) const {
+    if (h < 0 || h >= hojas()) return nullptr;
+    for (const Combinada& m : hojas_[h].combinadas) if (m.contiene(f, c)) return &m;
+    return nullptr;
+}
+
+void Libro::ampliar(int h, int& f1, int& c1, int& f2, int& c2) const {
+    if (h < 0 || h >= hojas()) return;
+    for (bool cambio = true; cambio;) {   // agrandar puede alcanzar otra combinada
+        cambio = false;
+        for (const Combinada& m : hojas_[h].combinadas) {
+            if (!m.toca(f1, c1, f2, c2)) continue;
+            if (m.f1 < f1) { f1 = m.f1; cambio = true; }
+            if (m.c1 < c1) { c1 = m.c1; cambio = true; }
+            if (m.f2 > f2) { f2 = m.f2; cambio = true; }
+            if (m.c2 > c2) { c2 = m.c2; cambio = true; }
+        }
+    }
+}
+
+int Libro::descombinar(int h, int f1, int c1, int f2, int c2) {
+    if (h < 0 || h >= hojas()) return 0;
+    auto& v = hojas_[h].combinadas;
+    size_t antes = v.size();
+    v.erase(std::remove_if(v.begin(), v.end(), [&](const Combinada& m) { return m.toca(f1, c1, f2, c2); }), v.end());
+    return static_cast<int>(antes - v.size());
+}
+
+bool Libro::combinar(int h, int f1, int c1, int f2, int c2) {
+    if (h < 0 || h >= hojas()) return false;
+    f1 = std::max(f1, 0); c1 = std::max(c1, 0);
+    f2 = std::min(f2, FILAS - 1); c2 = std::min(c2, COLUMNAS - 1);
+    if (f2 < f1 || c2 < c1 || (f1 == f2 && c1 == c2)) return false;
+    descombinar(h, f1, c1, f2, c2);
+    std::vector<std::pair<int, int>> vaciar;
+    for (const auto& kv : hojas_[h].celdas) {
+        int f = static_cast<int>(kv.first >> 10), c = static_cast<int>(kv.first & 0x3ff);
+        if (f >= f1 && f <= f2 && c >= c1 && c <= c2 && !(f == f1 && c == c1) && !kv.second.crudo.empty())
+            vaciar.push_back({f, c});
+    }
+    for (auto& p : vaciar) poner(h, p.first, p.second, "");
+    hojas_[h].combinadas.push_back({f1, c1, f2, c2});
+    return true;
+}
+
 // ---- celdas --------------------------------------------------------------------------
 
 Libro::Celda* Libro::buscar(int h, int f, int c) {
@@ -561,6 +608,7 @@ Libro::Instantanea Libro::instantanea() const {
         Instantanea::HojaGuardada g;
         g.nombre = hojas_[h].nombre;
         g.anchos = hojas_[h].anchos;
+        g.combinadas = hojas_[h].combinadas;
         recorrer(h, [&](int f, int c, const std::string& crudo, const Formato& fmt) { g.celdas.push_back({f, c, crudo, fmt}); });
         r.hojas.push_back(std::move(g));
     }
@@ -574,6 +622,7 @@ void Libro::restaurar(const Instantanea& ins) {
         Hoja h;
         h.nombre = g.nombre;
         h.anchos = g.anchos;
+        h.combinadas = g.combinadas;
         hojas_.push_back(std::move(h));
     }
     if (hojas_.empty()) { vaciar(); return; }
@@ -625,6 +674,27 @@ int Libro::estructura(int h, bool filas, int desde, int n) {
                 if (c >= 0 && c < COLUMNAS) anchos[c] = kv.second;
             }
             ins.hojas[s].anchos = anchos;
+        }
+        if (s == h) {
+            // las combinadas se corren; las que pierden filas o columnas se achican
+            std::vector<Combinada> nuevas;
+            for (Combinada m : ins.hojas[s].combinadas) {
+                int& a = filas ? m.f1 : m.c1;
+                int& b = filas ? m.f2 : m.c2;
+                if (n > 0) {
+                    if (a >= desde) a += n;
+                    if (b >= desde) b = std::min(b + n, limite - 1);
+                    if (a >= limite) continue;
+                } else {
+                    int fin = desde - n;   // primera que queda despues de las eliminadas
+                    a = a < desde ? a : (a >= fin ? a + n : desde);
+                    b = b < desde ? b : (b >= fin ? b + n : desde - 1);
+                    if (b < a) continue;
+                }
+                if (m.f1 == m.f2 && m.c1 == m.c2) continue;
+                nuevas.push_back(m);
+            }
+            ins.hojas[s].combinadas = std::move(nuevas);
         }
     }
     restaurar(ins);
@@ -786,6 +856,7 @@ int Libro::deCsv(int h, const std::string& csv, char sep) {
     for (auto& kv : hojas_[h].celdas) if (kv.second.formula) desregistrar(h, static_cast<int>(kv.first >> 10), static_cast<int>(kv.first & 0x3ff), *kv.second.formula);
     hojas_[h].celdas.clear();
     hojas_[h].anchos.clear();
+    hojas_[h].combinadas.clear();
 
     int descartadas = 0, f = 0, c = 0;
     std::string campo;

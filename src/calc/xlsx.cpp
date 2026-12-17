@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <utility>
 #include "formatos_calc.h"
 #include "xml.h"
 #include "zip.h"
@@ -248,6 +249,20 @@ struct LectorXlsx {
                 if (!crudo.empty()) libro.poner(h, f, col, crudo);
             }
         }
+        // celdas combinadas: <mergeCells><mergeCell ref="A1:C2"/>
+        if (const xml::Nodo* mc = raiz.hijo("mergeCells"))
+            for (const xml::Nodo& m : mc->hijos) {
+                if (m.nombre != "mergeCell") continue;
+                std::string ref = m.attr("ref", "");
+                size_t dos = ref.find(':');
+                int f1, c1, f2, c2;
+                if (dos == std::string::npos || !Formula::leerCelda(ref.substr(0, dos), f1, c1) ||
+                    !Formula::leerCelda(ref.substr(dos + 1), f2, c2)) continue;
+                if (f2 < f1) std::swap(f1, f2);
+                if (c2 < c1) std::swap(c1, c2);
+                if (static_cast<long>(f2 - f1 + 1) * (c2 - c1 + 1) > 100000 || libro.combinadaEn(h, f1, c1)) continue;
+                libro.combinar(h, f1, c1, f2, c2);
+            }
     }
 };
 

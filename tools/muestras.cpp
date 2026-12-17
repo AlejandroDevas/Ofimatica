@@ -60,6 +60,8 @@ void libro(Libro& l) {
     f.negrita = true;
     f.fondo = 0xffff00;
     l.ponerFormato(0, 0, 0, f);
+    l.poner(0, 8, 0, "Resumen del mes");
+    l.combinar(0, 8, 0, 9, 2);   // A9:C10
     int h = l.agregarHoja("Mis datos");
     l.poner(h, 0, 0, "=Hoja1!B4*2");
     l.poner(h, 1, 0, "=SI(A1>10,\"alto\",\"bajo\")");
@@ -117,6 +119,10 @@ void comprobarLibro(const std::string& ruta, bool ods) {
     }
     revisar(l.formato(0, 0, 0).negrita, "A1 sigue en negrita");
     revisar(l.formato(0, 0, 0).fondo == 0xffff00, "A1 sigue con fondo amarillo");
+    const Libro::Combinada* m = l.combinadaEn(0, 9, 2);
+    revisar(m && m->f1 == 8 && m->c1 == 0 && m->f2 == 9 && m->c2 == 2 && l.combinadas(0).size() == 1,
+            "A9:C10 sigue combinada");
+    revisar(l.crudo(0, 8, 0) == "Resumen del mes", "con su texto");
 }
 
 void comprobarPresentacion(const std::string& ruta, bool odp) {

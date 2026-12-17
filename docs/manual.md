@@ -89,6 +89,11 @@ se separan con `;`.
 - **Colores y bordes**: en **Formato → Celdas** se eligen el color de fondo y el de
   la letra; **Formato → Bordes** pone líneas a todas las celdas, solo al contorno
   del rango o solo abajo, y las quita.
+- **Formato → Combinar celdas** (Ctrl+M) une el rango elegido en una sola celda,
+  por ejemplo para un título sobre varias columnas. Se conserva solo el contenido de
+  la celda de arriba a la izquierda (si hay más, se pregunta antes). **Formato →
+  Separar celdas** (Ctrl+Shift+M) las vuelve a separar. Las flechas saltan la
+  combinada entera; no se puede ordenar un rango que tenga celdas combinadas.
 - **Hoja → Fijar primera fila**: los títulos quedan a la vista al bajar por la tabla.
 - Ancho de columna: arrastra el borde de la letra de la columna, o **Formato → Ancho de columna**.
 - **Hoja → Insertar / Eliminar filas** (Ctrl++ y Ctrl+-) y columnas (con Shift):
@@ -115,8 +120,8 @@ siguientes, con títulos en la primera fila) y usa **Datos → Gráfico del rang
 barras, líneas o pastel, se cambia el título y se guarda como PNG o PDF.
 
 ### Archivos de Excel
-Los `.xlsx` se abren con sus hojas, fórmulas, formatos de número, negrita y
-anchos de columna. Si una fórmula usa una función que este programa no tiene,
+Los `.xlsx` se abren con sus hojas, fórmulas, formatos de número, negrita,
+anchos de columna y celdas combinadas. Si una fórmula usa una función que este programa no tiene,
 se conserva el último valor que calculó Excel y se avisa al abrir. Para guardar,
 usa ODS (o CSV): Excel abre ODS sin problema.
 

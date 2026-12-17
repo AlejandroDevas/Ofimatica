@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <map>
+#include <set>
 #include "formatos_calc.h"
 #include "odf.h"
 
@@ -124,10 +125,15 @@ void estiloNumero(xml::Escritor& w, const std::string& nombre, const Formato& f)
     }
 }
 
-void escribirCelda(xml::Escritor& w, Libro& libro, int h, int f, int c, const std::string& estilo, int repetir) {
+void escribirCelda(xml::Escritor& w, Libro& libro, int h, int f, int c, const std::string& estilo, int repetir,
+                   const Libro::Combinada* unida = nullptr) {
     w.abrir("table:table-cell");
     if (repetir > 1) w.attr("table:number-columns-repeated", std::to_string(repetir));
     if (!estilo.empty()) w.attr("table:style-name", estilo);
+    if (unida) {
+        w.attr("table:number-columns-spanned", std::to_string(unida->c2 - unida->c1 + 1));
+        w.attr("table:number-rows-spanned", std::to_string(unida->f2 - unida->f1 + 1));
+    }
     const std::string& crudo = libro.crudo(h, f, c);
     if (crudo.empty()) { w.cerrar(); return; }
     const Formato& fmt = libro.formato(h, f, c);
@@ -241,9 +247,13 @@ bool guardarOds(Libro& libro, const std::string& ruta, std::string& error) {
         }
         if (columnas == 0) w.abrir("table:table-column").attr("table:style-name", est.columna(Libro::ANCHO_COLUMNA)).cerrar();
 
-        // filas: se agrupan las celdas por fila (recorrer ya viene ordenado)
-        std::map<int, std::vector<int>> porFila;
-        libro.recorrer(h, [&](int f, int c, const std::string&, const Formato&) { porFila[f].push_back(c); });
+        // filas: se agrupan las celdas por fila; las combinadas van enteras (la primera
+        // celda dice cuanto abarca y las demas son "cubiertas")
+        std::map<int, std::set<int>> porFila;
+        libro.recorrer(h, [&](int f, int c, const std::string&, const Formato&) { porFila[f].insert(c); });
+        for (const Libro::Combinada& m : libro.combinadas(h))
+            for (int f = m.f1; f <= m.f2; f++)
+                for (int c = m.c1; c <= m.c2; c++) porFila[f].insert(c);
         int fila = 0;
         for (auto& kv : porFila) {
             if (kv.first > fila) {
@@ -259,7 +269,13 @@ bool guardarOds(Libro& libro, const std::string& ruta, std::string& error) {
                     if (c - col > 1) w.attr("table:number-columns-repeated", std::to_string(c - col));
                     w.cerrar();
                 }
-                escribirCelda(w, libro, h, kv.first, c, est.celda(libro.formato(h, kv.first, c)), 1);
+                const Libro::Combinada* m = libro.combinadaEn(h, kv.first, c);
+                std::string estilo = est.celda(libro.formato(h, kv.first, c));
+                if (m && (m->f1 != kv.first || m->c1 != c)) {
+                    w.abrir("table:covered-table-cell");
+                    if (!estilo.empty()) w.attr("table:style-name", estilo);
+                    w.cerrar();
+                } else escribirCelda(w, libro, h, kv.first, c, estilo, 1, m);
                 col = c + 1;
             }
             w.cerrar();
@@ -405,6 +421,7 @@ struct LectorOds {
     }
 
     void tabla(const xml::Nodo& t, int h) {
+        std::vector<Libro::Combinada> unidas;
         int col = 0;
         for (const xml::Nodo& n : t.hijos) {
             if (n.nombre == "table:table-column") {
@@ -436,7 +453,8 @@ struct LectorOds {
             bool tieneAlgo = false;
             for (const xml::Nodo& c : r->hijos)
                 if ((c.nombre == "table:table-cell" || c.nombre == "table:covered-table-cell") &&
-                    (!c.hijos.empty() || c.attr("office:value-type") || c.attr("table:formula"))) tieneAlgo = true;
+                    (!c.hijos.empty() || c.attr("office:value-type") || c.attr("table:formula") ||
+                     c.attr("table:number-columns-spanned") || c.attr("table:number-rows-spanned"))) tieneAlgo = true;
             // una fila con celdas vacias pero con formato (bordes, fondo) tambien cuenta,
             // salvo que se repita mucho: eso es formato de columnas enteras
             if (!tieneAlgo && repFilas <= 64)
@@ -450,6 +468,12 @@ struct LectorOds {
                 for (const xml::Nodo& celda : r->hijos) {
                     if (celda.nombre != "table:table-cell" && celda.nombre != "table:covered-table-cell") continue;
                     int rep = std::max(1, std::atoi(celda.attr("table:number-columns-repeated", "1").c_str()));
+                    if (celda.nombre == "table:table-cell") {
+                        int ancho = std::atoi(celda.attr("table:number-columns-spanned", "1").c_str());
+                        int alto = std::atoi(celda.attr("table:number-rows-spanned", "1").c_str());
+                        if ((ancho > 1 || alto > 1) && static_cast<long>(std::max(ancho, 1)) * std::max(alto, 1) <= 100000)
+                            for (int j = 0; j < rep; j++) unidas.push_back({fila, c + j, fila + std::max(alto, 1) - 1, c + j + std::max(ancho, 1) - 1});
+                    }
                     bool vacia = celda.hijos.empty() && !celda.attr("office:value-type") && !celda.attr("table:formula");
                     Formato fmt;
                     auto it = celdas.find(celda.attr("table:style-name", ""));
@@ -467,6 +491,10 @@ struct LectorOds {
                 if (fila >= Libro::FILAS) break;
             }
         }
+        // al final, para no vaciar lo que todavia no se leyo
+        for (const Libro::Combinada& m : unidas)
+            if (m.f1 < Libro::FILAS && m.c1 < Libro::COLUMNAS && !libro.combinadaEn(h, m.f1, m.c1))
+                libro.combinar(h, m.f1, m.c1, m.f2, m.c2);
     }
 };
 

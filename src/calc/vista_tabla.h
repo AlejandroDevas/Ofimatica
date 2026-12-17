@@ -28,6 +28,8 @@ public:
     void seleccionarRango(int f1, int c1, int f2, int c2);
     void rango(int& f1, int& c1, int& f2, int& c2) const;          // ordenado
     bool rangoMultiple() const { return fSel_ != fAnc_ || cSel_ != cAnc_; }
+    // A donde se llega desde la celda activa moviendose (df, dc): una combinada se salta entera.
+    void vecina(int df, int dc, int& f, int& c) const;
 
     std::function<void(int, int, bool)> alMover;   // ir a (fila, col); extender la seleccion
     std::function<void()> alEditar;                // Enter / F2 / doble clic
@@ -51,7 +53,10 @@ private:
     bool arrastrando_ = false;        // arrastre de seleccion con el raton
     bool rellenando_ = false;         // arrastre del asa
     bool fija_ = false;               // primera fila fija
-    void dibujarCelda(int R, int C, int X, int Y, int W, int H);
+    // (R, C)-(R2, C2): la celda, o la combinada entera si R2/C2 son mayores
+    void dibujarCelda(int R, int C, int X, int Y, int W, int H, int R2 = -1, int C2 = -1);
+    // La parte de una combinada que cae en la celda (R, C) dibujada en X, Y, W, H.
+    void dibujarParte(const Libro::Combinada& m, int R, int C, int X, int Y, int W, int H, bool soloFila);
     int fRell_ = 0, cRell_ = 0;       // hasta donde llega el relleno
 
     bool teclado();

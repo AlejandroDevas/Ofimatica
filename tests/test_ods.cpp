@@ -169,3 +169,93 @@ PRUEBA("ods y xlsx: colores y bordes") {
     CHECK_EQ(b.fondo, static_cast<long>(Formato::SIN_COLOR));
     archivo::borrar(ruta);
 }
+
+PRUEBA("celdas combinadas: modelo, filas insertadas e instantanea") {
+    Libro l;
+    l.poner(0, 0, 0, "Título");
+    l.poner(0, 0, 1, "se pierde");
+    l.poner(0, 1, 1, "=1+1");
+    CHECK(!l.combinar(0, 2, 2, 2, 2));               // una sola celda: nada
+    CHECK(l.combinar(0, 0, 0, 1, 2));                 // A1:C2
+    CHECK_EQ(l.crudo(0, 0, 0), std::string("Título"));
+    CHECK_EQ(l.crudo(0, 0, 1), std::string(""));
+    CHECK_EQ(l.crudo(0, 1, 1), std::string(""));
+    const Libro::Combinada* m = l.combinadaEn(0, 1, 2);
+    CHECK(m != nullptr);
+    if (m) CHECK_EQ(m->c2, 2);
+    CHECK(l.combinadaEn(0, 2, 0) == nullptr);
+    int f1 = 1, c1 = 2, f2 = 3, c2 = 3;               // C2:D4 corta la combinada
+    l.ampliar(0, f1, c1, f2, c2);
+    CHECK_EQ(f1, 0); CHECK_EQ(c1, 0); CHECK_EQ(f2, 3); CHECK_EQ(c2, 3);
+
+    l.insertarFilas(0, 1, 2);                         // dentro: crece
+    CHECK(l.combinadaEn(0, 3, 0) != nullptr);
+    CHECK(l.combinadaEn(0, 4, 0) == nullptr);
+    l.insertarColumnas(0, 0, 1);                      // antes: se corre
+    CHECK(l.combinadaEn(0, 0, 0) == nullptr);
+    CHECK(l.combinadaEn(0, 0, 3) != nullptr);
+    Libro::Instantanea ins = l.instantanea();
+    l.eliminarColumnas(0, 2, 2);                      // quedan B..B: una columna, 4 filas
+    m = l.combinadaEn(0, 0, 1);
+    CHECK(m != nullptr);
+    if (m) { CHECK_EQ(m->c2, 1); CHECK_EQ(m->f2, 3); }
+    l.eliminarFilas(0, 1, 3);                         // queda una sola celda: deja de estar combinada
+    CHECK(l.combinadas(0).empty());
+    l.restaurar(ins);
+    CHECK_EQ(l.combinadas(0).size(), static_cast<size_t>(1));
+    CHECK_EQ(l.descombinar(0, 2, 2, 2, 2), 1);
+    CHECK(l.combinadas(0).empty());
+}
+
+PRUEBA("celdas combinadas: ODS ida y vuelta, como LibreOffice y XLSX") {
+    Libro l;
+    l.poner(0, 0, 0, "Ventas del año");
+    l.poner(0, 3, 1, "5");
+    l.combinar(0, 0, 0, 0, 3);                        // A1:D1
+    l.combinar(0, 2, 1, 3, 1);                        // B3:B4, la primera vacia
+    std::string ruta = "/tmp/prueba_combinadas.ods", error, aviso;
+    CHECK(formatos::guardarOds(l, ruta, error));
+    Libro r;
+    CHECK(formatos::abrirOds(ruta, r, error, aviso));
+    CHECK_EQ(r.combinadas(0).size(), static_cast<size_t>(2));
+    const Libro::Combinada* m = r.combinadaEn(0, 0, 3);
+    CHECK(m && m->f1 == 0 && m->c1 == 0 && m->f2 == 0);
+    m = r.combinadaEn(0, 3, 1);
+    CHECK(m && m->f1 == 2 && m->c1 == 1 && m->c2 == 1);
+    CHECK_EQ(r.crudo(0, 0, 0), std::string("Ventas del año"));
+    archivo::borrar(ruta);
+
+    // LibreOffice: la celda cubierta guarda el contenido que quedo escondido
+    std::string content =
+        "<?xml version=\"1.0\"?><office:document-content xmlns:office=\"o\" xmlns:table=\"t\" xmlns:text=\"x\">"
+        "<office:body><office:spreadsheet><table:table table:name=\"H\">"
+        "<table:table-column table:number-columns-repeated=\"1024\"/>"
+        "<table:table-row><table:table-cell table:number-columns-spanned=\"2\" table:number-rows-spanned=\"2\" office:value-type=\"string\"><text:p>a</text:p></table:table-cell>"
+        "<table:covered-table-cell office:value-type=\"string\"><text:p>oculto</text:p></table:covered-table-cell>"
+        "<table:table-cell table:number-columns-repeated=\"1022\"/></table:table-row>"
+        "<table:table-row><table:covered-table-cell table:number-columns-repeated=\"2\"/><table:table-cell office:value-type=\"float\" office:value=\"7\"><text:p>7</text:p></table:table-cell></table:table-row>"
+        "<table:table-row><table:table-cell table:number-columns-spanned=\"999999\" table:number-rows-spanned=\"999999\"/></table:table-row>"
+        "</table:table></office:spreadsheet></office:body></office:document-content>";
+    CHECK(archivo::escribir(ruta = "/tmp/prueba_combinadas_lo.ods",
+                            zip::crear({{"mimetype", "application/vnd.oasis.opendocument.spreadsheet", false}, {"content.xml", content, true}})));
+    Libro lo;
+    CHECK(formatos::abrirOds(ruta, lo, error, aviso));
+    CHECK_EQ(lo.combinadas(0).size(), static_cast<size_t>(1));   // la enorme se ignora
+    CHECK(lo.combinadaEn(0, 1, 1) != nullptr);
+    CHECK_EQ(lo.crudo(0, 0, 1), std::string(""));
+    CHECK_EQ(lo.mostrar(0, 1, 2), std::string("7"));
+    archivo::borrar(ruta);
+
+    std::string wb = "<workbook><sheets><sheet name=\"H\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
+    std::string rels = "<Relationships><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/></Relationships>";
+    std::string s1 = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>t</t></is></c></row></sheetData>"
+                     "<mergeCells count=\"3\"><mergeCell ref=\"A1:C1\"/><mergeCell ref=\"E5:D2\"/><mergeCell ref=\"basura\"/></mergeCells></worksheet>";
+    CHECK(archivo::escribir(ruta = "/tmp/prueba_combinadas.xlsx",
+                            zip::crear({{"xl/workbook.xml", wb, true}, {"xl/_rels/workbook.xml.rels", rels, true}, {"xl/worksheets/sheet1.xml", s1, true}})));
+    Libro x;
+    CHECK(formatos::abrirXlsx(ruta, x, error, aviso));
+    CHECK_EQ(x.combinadas(0).size(), static_cast<size_t>(2));
+    m = x.combinadaEn(0, 4, 4);
+    CHECK(m && m->f1 == 1 && m->c1 == 3);
+    archivo::borrar(ruta);
+}

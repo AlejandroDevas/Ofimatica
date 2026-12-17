@@ -21,6 +21,8 @@ void imprimirEn(Libro& libro, int h, Fl_Paged_Device& dev) {
     libro.areaUsada(h, uf, uc);
     uf = std::max(uf, 0);
     uc = std::max(uc, 0);
+    for (const Libro::Combinada& m : libro.combinadas(h))   // una combinada que empieza adentro, entera
+        if (m.f1 <= uf && m.c1 <= uc) { uf = std::max(uf, std::min(m.f2, m.f1 + 200)); uc = std::max(uc, std::min(m.c2, m.c1 + 50)); }
 
     // columnas de cada pagina (a lo ancho)
     std::vector<std::pair<int, int>> bloquesCol;
@@ -46,12 +48,25 @@ void imprimirEn(Libro& libro, int h, Fl_Paged_Device& dev) {
                 int y = (f - f0) * ALTO_FILA, x = 0;
                 for (int c = bc.first; c <= bc.second; c++) {
                     int cw = std::max(10, static_cast<int>(libro.anchoColumna(h, c) * ESCALA));
+                    // una combinada se dibuja entera desde cada celda, recortada a esa celda
+                    int af = f, ac = c, bx = x, by = y, bw = cw, bh = ALTO_FILA;
+                    if (const Libro::Combinada* m = libro.combinadaEn(h, f, c)) {
+                        af = m->f1; ac = m->c1;
+                        for (int k = m->c1; k < c; k++) bx -= std::max(10, static_cast<int>(libro.anchoColumna(h, k) * ESCALA));
+                        bw = 0;
+                        for (int k = m->c1; k <= m->c2; k++) bw += std::max(10, static_cast<int>(libro.anchoColumna(h, k) * ESCALA));
+                        by -= (f - m->f1) * ALTO_FILA;
+                        bh = (m->f2 - m->f1 + 1) * ALTO_FILA;
+                        bx = std::max(bx, x - 4000); bw = std::min(bw, x + cw + 4000 - bx);
+                        by = std::max(by, y - 4000); bh = std::min(bh, y + ALTO_FILA + 4000 - by);
+                    }
+                    fl_push_clip(x, y, cw + 1, ALTO_FILA + 1);
                     fl_color(FL_LIGHT2);
-                    fl_rect(x, y, cw + 1, ALTO_FILA + 1);
-                    std::string t = libro.mostrar(h, f, c);
+                    fl_rect(bx, by, bw + 1, bh + 1);
+                    std::string t = libro.mostrar(h, af, ac);
                     if (!t.empty()) {
-                        Valor v = libro.valor(h, f, c);
-                        const Formato& fmt = libro.formato(h, f, c);
+                        Valor v = libro.valor(h, af, ac);
+                        const Formato& fmt = libro.formato(h, af, ac);
                         fl_font(fmt.negrita ? FL_HELVETICA_BOLD : FL_HELVETICA, 9);
                         fl_color(FL_BLACK);
                         Fl_Align a = FL_ALIGN_LEFT;
@@ -59,10 +74,11 @@ void imprimirEn(Libro& libro, int h, Fl_Paged_Device& dev) {
                         else if (fmt.alineacion == Formato::DERECHA) a = FL_ALIGN_RIGHT;
                         else if (fmt.alineacion == Formato::AUTO && v.tipo == Valor::NUMERO) a = FL_ALIGN_RIGHT;
                         else if (fmt.alineacion == Formato::AUTO && v.tipo != Valor::TEXTO) a = FL_ALIGN_CENTER;
-                        fl_push_clip(x, y, cw, ALTO_FILA);
-                        fl_draw(t.c_str(), x + 2, y, cw - 4, ALTO_FILA, a | FL_ALIGN_CLIP, 0, 0);
+                        fl_push_clip(bx, by, bw, bh);
+                        fl_draw(t.c_str(), bx + 2, by, bw - 4, bh, a | FL_ALIGN_CLIP, 0, 0);
                         fl_pop_clip();
                     }
+                    fl_pop_clip();
                     x += cw;
                 }
             }

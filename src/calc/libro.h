@@ -74,6 +74,23 @@ public:
     void ponerAnchoColumna(int h, int c, int ancho);
     const std::map<int, int>& anchosColumnas(int h) const { return hojas_[h].anchos; }
 
+    // ---- celdas combinadas: el rango se ve como una sola celda, la de arriba a la
+    // izquierda (la unica con contenido)
+    struct Combinada {
+        int f1, c1, f2, c2;
+        bool contiene(int f, int c) const { return f >= f1 && f <= f2 && c >= c1 && c <= c2; }
+        bool toca(int a, int b, int p, int q) const { return f1 <= p && f2 >= a && c1 <= q && c2 >= b; }   // (a,b)-(p,q)
+        bool operator==(const Combinada& o) const { return f1 == o.f1 && c1 == o.c1 && f2 == o.f2 && c2 == o.c2; }
+    };
+    const std::vector<Combinada>& combinadas(int h) const { return hojas_[h].combinadas; }
+    const Combinada* combinadaEn(int h, int f, int c) const;   // nullptr si la celda no esta combinada
+    // Combina el rango: separa las combinadas que toque y vacia todas las celdas
+    // menos la primera (el formato se queda). false si es una sola celda.
+    bool combinar(int h, int f1, int c1, int f2, int c2);
+    int descombinar(int h, int f1, int c1, int f2, int c2);   // las que tocan el rango; cuantas
+    // Agranda el rango hasta que no corte ninguna combinada.
+    void ampliar(int h, int& f1, int& c1, int& f2, int& c2) const;
+
     // Ultima fila y columna con algo (-1 si la hoja esta vacia).
     void areaUsada(int h, int& ultimaFila, int& ultimaCol) const;
     size_t cantidadCeldas(int h) const { return hojas_[h].celdas.size(); }
@@ -105,7 +122,12 @@ public:
 
     // Copia completa del libro (para deshacer cambios que tocan todo).
     struct Instantanea {
-        struct HojaGuardada { std::string nombre; std::vector<CeldaGuardada> celdas; std::map<int, int> anchos; };
+        struct HojaGuardada {
+            std::string nombre;
+            std::vector<CeldaGuardada> celdas;
+            std::map<int, int> anchos;
+            std::vector<Combinada> combinadas;
+        };
         std::vector<HojaGuardada> hojas;
     };
     Instantanea instantanea() const;
@@ -141,6 +163,7 @@ private:
         std::string nombre;
         std::unordered_map<uint32_t, Celda> celdas;
         std::map<int, int> anchos;
+        std::vector<Combinada> combinadas;
     };
     struct DepRango { int h, f1, c1, f2, c2; uint64_t formula; };
 

@@ -101,6 +101,7 @@ private:
     void alternarNegrita();
     void ponerTipoFormato(Formato::Tipo t);
     void anchoColumna();
+    void combinarCeldas(bool combinar);   // false: separa las combinadas del rango
     void ordenar(bool ascendente);
     void nuevaHoja();
     void renombrarHoja();

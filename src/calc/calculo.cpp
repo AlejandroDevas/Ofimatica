@@ -135,7 +135,9 @@ Calculo::Calculo(int w, int h, const char* titulo) {
     tabla_->alCambiarAncho = [this]() { gestor_->marcarModificado(); };
     tabla_->alMenuContextual = [this](int x, int y) { menuContextual(x, y); };
     entrada_->alConfirmar = [this](int df, int dc) {
-        irA(tabla_->filaSel() + df, tabla_->colSel() + dc);
+        int f, c;
+        tabla_->vecina(df, dc, f, c);
+        irA(f, c);
         tabla_->take_focus();
     };
     entrada_->alCancelar = [this]() { cancelarEdicion(); };
@@ -189,6 +191,8 @@ void Calculo::construirMenu() {
     menu_->add("Formato/Bordes/Contorno", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerBordes(1); }, this);
     menu_->add("Formato/Bordes/Línea abajo", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerBordes(2); }, this);
     menu_->add("Formato/Bordes/Quitar", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerBordes(3); }, this, FL_MENU_DIVIDER);
+    menu_->add("Formato/Combinar celdas", FL_COMMAND + 'm', [](Fl_Widget*, void* v) { deMenu(v)->combinarCeldas(true); }, this);
+    menu_->add("Formato/Separar celdas", FL_COMMAND + FL_SHIFT + 'm', [](Fl_Widget*, void* v) { deMenu(v)->combinarCeldas(false); }, this, FL_MENU_DIVIDER);
     menu_->add("Formato/Ancho de columna...", 0, [](Fl_Widget*, void* v) { deMenu(v)->anchoColumna(); }, this);
 
     menu_->add("Hoja/Insertar filas", FL_COMMAND + '+', [](Fl_Widget*, void* v) { deMenu(v)->estructura(true, true); }, this);
@@ -548,12 +552,47 @@ void Calculo::ordenar(bool ascendente) {
         Valor v0 = libro_.valor(hoja(), 0, tabla_->colSel()), v1 = libro_.valor(hoja(), 1, tabla_->colSel());
         if (v0.tipo == Valor::TEXTO && v1.tipo != Valor::TEXTO) f1 = 1;
     }
+    for (const Libro::Combinada& m : libro_.combinadas(hoja()))
+        if (m.toca(f1, c1, f2, c2)) { fl_message("No se puede ordenar un rango con celdas combinadas.\nSepárelas antes (Formato/Separar celdas)."); return; }
     int clave = tabla_->colSel();
     cambiar(f1, c1, f2, c2, [&]() { libro_.ordenar(hoja(), f1, c1, f2, c2, clave, ascendente); });
     actualizarBarra();
 }
 
 // ---- formato ---------------------------------------------------------------------------------
+
+void Calculo::combinarCeldas(bool combinar) {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    int h = hoja();
+    if (combinar) {
+        if (f1 == f2 && c1 == c2) { fl_message("Seleccione varias celdas para combinarlas."); return; }
+        if (static_cast<long>(f2 - f1 + 1) * (c2 - c1 + 1) > 100000) { fl_message("El rango es demasiado grande para combinarlo."); return; }
+        bool hayMas = false;
+        libro_.recorrer(h, [&](int f, int c, const std::string& crudo, const Formato&) {
+            if (f >= f1 && f <= f2 && c >= c1 && c <= c2 && !(f == f1 && c == c1) && !crudo.empty()) hayMas = true;
+        });
+        if (hayMas && fl_choice("Al combinar solo se conserva el contenido de la celda de arriba a la izquierda (%s).\n"
+                                "¿Combinar de todos modos?", "Cancelar", "Combinar", nullptr,
+                                Libro::nombreCelda(f1, c1).c_str()) != 1) return;
+    } else if (libro_.combinadas(h).empty()) return;
+    Cambio c;
+    c.hoja = h;
+    c.f1 = f1; c.c1 = c1; c.f2 = f2; c.c2 = c2;
+    c.todoAntes = std::make_shared<Libro::Instantanea>(libro_.instantanea());
+    bool hecho = combinar ? libro_.combinar(h, f1, c1, f2, c2) : libro_.descombinar(h, f1, c1, f2, c2) > 0;
+    if (!hecho) return;
+    c.todoDespues = std::make_shared<Libro::Instantanea>(libro_.instantanea());
+    deshacer_.push_back(std::move(c));
+    if (deshacer_.size() > MAX_DESHACER) deshacer_.erase(deshacer_.begin());
+    rehacer_.clear();
+    gestor_->marcarModificado();
+    tabla_->seleccionar(f1, c1);
+    if (!combinar) tabla_->seleccionarRango(f1, c1, f2, c2);
+    actualizarBarra();
+    tabla_->redraw();
+}
 
 void Calculo::alternarNegrita() {
     confirmarEdicion();
@@ -737,7 +776,9 @@ void Calculo::menuContextual(int x, int y) {
         {"Copiar", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
         {"Pegar", 0, nullptr, nullptr, FL_MENU_DIVIDER, 0, 0, 0, 0},
         {"Borrar contenido", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
-        {"Formato de celdas...", 0, nullptr, nullptr, FL_MENU_DIVIDER, 0, 0, 0, 0},
+        {"Formato de celdas...", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+        {"Combinar celdas", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+        {"Separar celdas", 0, nullptr, nullptr, FL_MENU_DIVIDER, 0, 0, 0, 0},
         {"Insertar filas", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
         {"Eliminar filas", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
         {"Insertar columnas", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
@@ -754,10 +795,12 @@ void Calculo::menuContextual(int x, int y) {
         case 2: Fl::paste(*tabla_, 1); break;
         case 3: borrarSeleccion(); break;
         case 4: dialogoFormato(); break;
-        case 5: estructura(true, true); break;
-        case 6: estructura(true, false); break;
-        case 7: estructura(false, true); break;
-        case 8: estructura(false, false); break;
+        case 5: combinarCeldas(true); break;
+        case 6: combinarCeldas(false); break;
+        case 7: estructura(true, true); break;
+        case 8: estructura(true, false); break;
+        case 9: estructura(false, true); break;
+        case 10: estructura(false, false); break;
     }
 }
 

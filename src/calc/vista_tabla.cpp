@@ -50,7 +50,9 @@ void VistaTabla::recargarAnchos() {
 }
 
 // Una celda: fondo, texto con su formato, bordes, seleccion y asa.
-void VistaTabla::dibujarCelda(int R, int C, int X, int Y, int W, int H) {
+void VistaTabla::dibujarCelda(int R, int C, int X, int Y, int W, int H, int R2, int C2) {
+    if (R2 < R) R2 = R;
+    if (C2 < C) C2 = C;
     int f1, c1, f2, c2;
     rango(f1, c1, f2, c2);
     bool enRango = R >= f1 && R <= f2 && C >= c1 && C <= c2;
@@ -102,12 +104,35 @@ void VistaTabla::dibujarCelda(int R, int C, int X, int Y, int W, int H) {
     fl_color(FL_SELECTION_COLOR);
     if (enRango) {
         if (R == f1) fl_xyline(X, Y, X + W - 1);
-        if (R == f2) fl_xyline(X, Y + H - 1, X + W - 1);
+        if (R2 == f2) fl_xyline(X, Y + H - 1, X + W - 1);
         if (C == c1) fl_yxline(X, Y, Y + H - 1);
-        if (C == c2) fl_yxline(X + W - 1, Y, Y + H - 1);
+        if (C2 == c2) fl_yxline(X + W - 1, Y, Y + H - 1);
     }
     if (activa) { fl_rect(X, Y, W, H); fl_rect(X + 1, Y + 1, W - 2, H - 2); }
-    if (R == f2 && C == c2) fl_rectf(X + W - ASA, Y + H - ASA, ASA, ASA);   // asa
+    if (R2 == f2 && C2 == c2) fl_rectf(X + W - ASA, Y + H - ASA, ASA, ASA);   // asa
+    fl_pop_clip();
+}
+
+// La combinada se dibuja entera desde cada celda que la compone, recortada a esa
+// celda: asi sale bien aunque su primera celda este fuera de la vista.
+void VistaTabla::dibujarParte(const Libro::Combinada& m, int R, int C, int X, int Y, int W, int H, bool soloFila) {
+    int bx = X, bw = 0;
+    for (int k = m.c1; k < C; k++) bx -= col_width(k);
+    for (int k = m.c1; k <= m.c2; k++) bw += col_width(k);
+    int by = Y, bh = H;
+    if (!soloFila) {   // filas: todas de ALTO_FILA, salvo la primera si esta fija (alto 0)
+        auto alto = [&](int a, int b) { return b < a ? 0 : (b - a + 1) * ALTO_FILA - ((fija_ && a == 0) ? ALTO_FILA : 0); };
+        by -= alto(m.f1, R - 1);
+        bh = alto(m.f1, m.f2);
+    }
+    // X11 dibuja con coordenadas de 16 bits: una combinada enorme se recorta cerca de la celda
+    const int LEJOS = 8000;
+    if (bx < X - LEJOS) { bw -= X - LEJOS - bx; bx = X - LEJOS; }
+    if (by < Y - LEJOS) { bh -= Y - LEJOS - by; by = Y - LEJOS; }
+    bw = std::min(bw, X + W + LEJOS - bx);
+    bh = std::min(bh, Y + H + LEJOS - by);
+    fl_push_clip(X, Y, W, H);
+    dibujarCelda(m.f1, m.c1, bx, by, bw, bh, soloFila ? m.f1 : m.f2, m.c2);
     fl_pop_clip();
 }
 
@@ -153,6 +178,8 @@ void VistaTabla::guardarAnchos() {
 void VistaTabla::seleccionar(int fila, int col, bool extender) {
     fila = std::max(0, std::min(fila, Libro::FILAS - 1));
     col = std::max(0, std::min(col, Libro::COLUMNAS - 1));
+    if (!extender)
+        if (const Libro::Combinada* m = libro_->combinadaEn(hoja_, fila, col)) { fila = m->f1; col = m->c1; }
     fAnc_ = fila; cAnc_ = col;
     if (!extender) { fSel_ = fila; cSel_ = col; }
     asegurarVisible(fila, col);
@@ -169,6 +196,17 @@ void VistaTabla::seleccionarRango(int f1, int c1, int f2, int c2) {
 void VistaTabla::rango(int& f1, int& c1, int& f2, int& c2) const {
     f1 = std::min(fSel_, fAnc_); f2 = std::max(fSel_, fAnc_);
     c1 = std::min(cSel_, cAnc_); c2 = std::max(cSel_, cAnc_);
+    if (!libro_->combinadas(hoja_).empty()) libro_->ampliar(hoja_, f1, c1, f2, c2);
+}
+
+void VistaTabla::vecina(int df, int dc, int& f, int& c) const {
+    f = fSel_; c = cSel_;
+    const Libro::Combinada* m = libro_->combinadaEn(hoja_, f, c);
+    if (m) {
+        if (df > 0) f = m->f2;
+        if (dc > 0) c = m->c2;
+    }
+    f += df; c += dc;
 }
 
 void VistaTabla::asegurarVisible(int fila, int col) {
@@ -232,7 +270,9 @@ void VistaTabla::draw_cell(TableContext contexto, int R, int C, int X, int Y, in
         bool activa = (contexto == CONTEXT_COL_HEADER) ? (C >= c1 && C <= c2) : (R >= f1 && R <= f2);
         std::string etiqueta = contexto == CONTEXT_COL_HEADER ? Formula::nombreColumna(C) : std::to_string(R + 1);
         if (contexto == CONTEXT_COL_HEADER && fija_) {   // debajo de la letra, la fila 1 fija
-            dibujarCelda(0, C, X, Y + ALTO_FILA, W, H - ALTO_FILA);
+            if (const Libro::Combinada* m = libro_->combinadaEn(hoja_, 0, C))
+                dibujarParte(*m, 0, C, X, Y + ALTO_FILA, W, H - ALTO_FILA, true);
+            else dibujarCelda(0, C, X, Y + ALTO_FILA, W, H - ALTO_FILA);
             H = ALTO_FILA;
         }
         fl_push_clip(X, Y, W, H);
@@ -246,7 +286,8 @@ void VistaTabla::draw_cell(TableContext contexto, int R, int C, int X, int Y, in
 
     case CONTEXT_CELL:
         if (fija_ && R == 0) return;   // la primera fila fija se dibuja en el encabezado
-        dibujarCelda(R, C, X, Y, W, H);
+        if (const Libro::Combinada* m = libro_->combinadaEn(hoja_, R, C)) dibujarParte(*m, R, C, X, Y, W, H, false);
+        else dibujarCelda(R, C, X, Y, W, H);
         return;
     default:
         return;
@@ -264,9 +305,9 @@ bool VistaTabla::teclado() {
     int salto = std::max(1, tih / ALTO_FILA - 1);
     switch (tecla) {
         case FL_Up:        f = ctrl ? 0 : f - 1; break;
-        case FL_Down:      f++; break;
+        case FL_Down:      if (shift) f++; else vecina(1, 0, f, c); break;
         case FL_Left:      c = ctrl ? 0 : c - 1; break;
-        case FL_Right:     c++; break;
+        case FL_Right:     if (shift) c++; else vecina(0, 1, f, c); break;
         case FL_Page_Up:   f -= salto; break;
         case FL_Page_Down: f += salto; break;
         case FL_Home:      c = 0; if (ctrl) f = 0; break;
@@ -277,7 +318,7 @@ bool VistaTabla::teclado() {
             if (ctrl) f = std::max(uf, 0);
             break;
         }
-        case FL_Tab:       f = fSel_; c = cSel_ + (shift ? -1 : 1); shift = false; break;
+        case FL_Tab:       vecina(0, shift ? -1 : 1, f, c); shift = false; break;
         case FL_Enter:
         case FL_KP_Enter:
         case FL_F + 2:
