@@ -60,32 +60,92 @@ std::vector<std::string> envolverTexto(const std::string& parrafo, int ancho) {
     return lineas;
 }
 
+namespace {
+
+// Tramos de un parrafo con el mismo formato: se mide y se dibuja tramo por tramo.
+struct Escritura {
+    const Caja& c;
+    int px;
+    Fl_Font fuente(int bits) const {
+        return FL_HELVETICA + ((c.negrita || (bits & Caja::NEGRITA)) ? 1 : 0) + ((bits & Caja::CURSIVA) ? 2 : 0);
+    }
+    template <class F> void tramos(size_t a, size_t b, F fn) const {
+        while (a < b) {
+            int bits = c.bits(a);
+            size_t e = a + 1;
+            while (e < b && c.bits(e) == bits) e++;
+            fn(a, e, bits);
+            a = e;
+        }
+    }
+    int ancho(size_t a, size_t b) const {
+        double w = 0;
+        tramos(a, b, [&](size_t i, size_t j, int bits) {
+            fl_font(fuente(bits), px);
+            w += fl_width(c.texto.c_str() + i, static_cast<int>(j - i));
+        });
+        return static_cast<int>(w + 0.5);
+    }
+    void dibujar(size_t a, size_t b, int x, int base) const {
+        double xx = x;
+        tramos(a, b, [&](size_t i, size_t j, int bits) {
+            fl_font(fuente(bits), px);
+            double w = fl_width(c.texto.c_str() + i, static_cast<int>(j - i));
+            fl_draw(c.texto.c_str() + i, static_cast<int>(j - i), static_cast<int>(xx), base);
+            if (bits & Caja::SUBRAYADO) {
+                int grosor = std::max(1, px / 18);
+                fl_rectf(static_cast<int>(xx), base + std::max(1, px / 9), static_cast<int>(w + 0.5), grosor);
+            }
+            xx += w;
+        });
+    }
+};
+
+}  // namespace
+
 void Dibujante::dibujarTexto(const Caja& c, int X, int Y, int W, int H, double escala) {
     int px = std::max(1, static_cast<int>(std::lround(c.tamano * escala)));
-    Fl_Font fuente = c.negrita ? FL_HELVETICA_BOLD : FL_HELVETICA;
-    fl_font(fuente, px);
+    Escritura e{c, px};
     int alto = static_cast<int>(px * 1.25);
     int sangria = c.vinetas ? static_cast<int>(px * 1.1) : 0;
+    int disponible = W - sangria;
     int y = Y;
     fl_push_clip(X, Y, W, H);
     fl_color(c.color == Caja::SIN_COLOR ? FL_BLACK : colorFl(c.color));
+    const std::string& t = c.texto;
     size_t ini = 0;
-    for (;;) {
-        size_t fin = c.texto.find('\n', ini);
-        std::string p = c.texto.substr(ini, fin == std::string::npos ? std::string::npos : fin - ini);
+    while (y <= Y + H) {
+        size_t fin = t.find('\n', ini);
+        if (fin == std::string::npos) fin = t.size();
+        // lineas: se agregan palabras mientras quepan (una palabra larga va sola)
         bool primera = true;
-        for (const std::string& l : envolverTexto(p, W - sangria)) {
+        size_t linea = ini;
+        for (;;) {
+            size_t corte = linea, sig = linea;   // fin de la linea y donde empieza la siguiente
+            size_t p = linea;
+            while (p < fin) {
+                size_t finPalabra = t.find(' ', p);
+                if (finPalabra == std::string::npos || finPalabra > fin) finPalabra = fin;
+                if (corte > linea && e.ancho(linea, finPalabra) > disponible) break;
+                corte = finPalabra;
+                p = finPalabra;
+                while (p < fin && t[p] == ' ') p++;
+                sig = p;
+            }
+            if (corte == linea) sig = fin;   // linea vacia
             if (y > Y + H) break;
             int base = y + px;   // linea de base aproximada
-            if (c.vinetas && primera) fl_draw("•", X + px / 6, base);
+            if (c.vinetas && primera) { fl_font(e.fuente(0), px); fl_draw("•", X + px / 6, base); }
             int x = X + sangria;
-            if (c.alineacion == Caja::CENTRO) x = X + sangria + (W - sangria - static_cast<int>(fl_width(l.c_str()))) / 2;
-            fl_draw(l.c_str(), x, base);
+            if (c.alineacion == Caja::CENTRO) x += (disponible - e.ancho(linea, corte)) / 2;
+            e.dibujar(linea, corte, x, base);
             y += alto;
             primera = false;
+            linea = sig;
+            if (linea >= fin) break;
         }
         if (c.vinetas) y += alto / 4;   // un poco de aire entre puntos
-        if (fin == std::string::npos) break;
+        if (fin >= t.size()) break;
         ini = fin + 1;
     }
     fl_pop_clip();

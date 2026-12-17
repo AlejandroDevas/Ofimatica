@@ -9,6 +9,7 @@
 #include <FL/Fl_Multiline_Input.H>
 #include <FL/Fl_RGB_Image.H>
 #include <FL/Fl_Scrollbar.H>
+#include <FL/Fl_Text_Editor.H>
 #include <FL/Fl_Widget.H>
 #include "dibujo.h"
 #include "gestor_archivo.h"
@@ -40,12 +41,28 @@ private:
     void actualizarBarra();
 };
 
-// Cuadro de edicion que se pone encima del cuadro de texto que se edita.
-class EntradaCaja : public Fl_Multiline_Input {
+// Cuadro de edicion que se pone encima del cuadro de texto que se edita. Lleva un
+// buffer de estilos paralelo al texto (como Mi Texto): negrita, cursiva y
+// subrayado por partes. Los buffers son del editor: Fl_Text_Editor no los libera.
+class EntradaCaja : public Fl_Text_Editor {
 public:
-    EntradaCaja(int x, int y, int w, int h) : Fl_Multiline_Input(x, y, w, h) {}
+    EntradaCaja(int x, int y, int w, int h, Fl_Text_Buffer* texto, Fl_Text_Buffer* estilos);
     std::function<void()> alTerminar;
     int handle(int e) override;
+    // Carga el cuadro; la negrita del cuadro entero pasa a cada letra.
+    void cargar(const Caja& c, int px);
+    void leer(std::string& texto, std::string& estilos) const;
+    void vaciar();
+    // Ctrl+B/I/U: sobre lo elegido o, sin seleccion, para lo que se escriba.
+    void alternar(int bit);
+
+private:
+    Fl_Text_Buffer* texto_;
+    Fl_Text_Buffer* estilos_;
+    Fl_Text_Display::Style_Table_Entry tabla_[8];
+    bool cargando_ = false;
+    int pendientes_ = -1;   // formato para lo proximo que se escriba (-1: el de la letra anterior)
+    static void cb_modificado(int pos, int nInserted, int nDeleted, int, const char*, void* v);
 };
 
 class EditorPresenta;
@@ -91,6 +108,8 @@ private:
     Miniaturas* miniaturas_;
     VistaDiapo* vista_;
     EntradaCaja* entrada_;
+    Fl_Text_Buffer* textoCaja_;               // los de entrada_ (se liberan despues de la ventana)
+    Fl_Text_Buffer* estilosCaja_;
     Fl_Multiline_Input* notas_;
     bool notasEnCurso_ = false;               // ya se guardo el estado para deshacer lo que se escribe
     Presentacion p_;
@@ -125,6 +144,8 @@ private:
     void terminarEdicion();
     void tamanoLetra(int delta);
     void alternar(bool Caja::*campo);
+    void formatoTexto(int bit);               // negrita, cursiva o subrayado
+    void elegirTema();
     void alternarCentro();
     void presentar(bool desdeElPrincipio);
     void exportarPdf();

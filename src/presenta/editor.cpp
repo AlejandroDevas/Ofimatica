@@ -154,17 +154,96 @@ int Miniaturas::handle(int e) {
 
 // ---- EntradaCaja ------------------------------------------------------------------------
 
+EntradaCaja::EntradaCaja(int x, int y, int w, int h, Fl_Text_Buffer* texto, Fl_Text_Buffer* estilos)
+    : Fl_Text_Editor(x, y, w, h), texto_(texto), estilos_(estilos) {
+    buffer(texto_);
+    texto_->add_modify_callback(cb_modificado, this);
+    wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
+    scrollbar_width(10);
+}
+
+void EntradaCaja::cb_modificado(int pos, int nInserted, int nDeleted, int, const char*, void* v) {
+    EntradaCaja* e = static_cast<EntradaCaja*>(v);
+    if (e->cargando_ || (!nInserted && !nDeleted)) return;
+    if (nDeleted) e->estilos_->remove(pos, pos + nDeleted);
+    if (nInserted) {
+        int bits = e->pendientes_;
+        if (bits < 0) bits = pos > 0 ? (e->estilos_->byte_at(pos - 1) - Caja::ESTILO_BASE) & 7 : 0;
+        e->pendientes_ = -1;
+        e->estilos_->insert(pos, std::string(static_cast<size_t>(nInserted), static_cast<char>(Caja::ESTILO_BASE + bits)).c_str());
+    }
+}
+
+void EntradaCaja::cargar(const Caja& c, int px) {
+    for (int i = 0; i < 8; i++) {
+        tabla_[i].color = FL_BLACK;
+        tabla_[i].font = FL_HELVETICA + ((i & Caja::NEGRITA) ? 1 : 0) + ((i & Caja::CURSIVA) ? 2 : 0);
+        tabla_[i].size = px;
+        tabla_[i].attr = (i & Caja::SUBRAYADO) ? Fl_Text_Display::ATTR_UNDERLINE : 0;
+        tabla_[i].bgcolor = FL_WHITE;
+    }
+    std::string est(c.texto.size(), Caja::ESTILO_BASE);
+    for (size_t i = 0; i < est.size(); i++)
+        est[i] = static_cast<char>(Caja::ESTILO_BASE + (c.bits(i) | (c.negrita ? Caja::NEGRITA : 0)));
+    cargando_ = true;
+    texto_->text(c.texto.c_str());
+    estilos_->text(est.c_str());
+    cargando_ = false;
+    pendientes_ = c.negrita && c.texto.empty() ? Caja::NEGRITA : -1;
+    highlight_data(estilos_, tabla_, 8, 0, nullptr, nullptr);
+    textfont(c.negrita ? FL_HELVETICA_BOLD : FL_HELVETICA);
+    textsize(px);
+    insert_position(texto_->length());
+}
+
+void EntradaCaja::leer(std::string& texto, std::string& estilos) const {
+    char* t = texto_->text();
+    char* e = estilos_->text();
+    texto = t;
+    estilos = e;
+    free(t);
+    free(e);
+}
+
+void EntradaCaja::vaciar() {
+    int b = texto_->length() > 0 ? (estilos_->byte_at(0) - Caja::ESTILO_BASE) & 7 : -1;
+    texto_->text("");
+    estilos_->text("");
+    pendientes_ = b;   // lo que se escriba encima conserva el formato que habia
+}
+
+void EntradaCaja::alternar(int bit) {
+    int ini, fin;
+    if (!texto_->selection_position(&ini, &fin) || ini == fin) {
+        int pos = insert_position();
+        int actual = pendientes_ >= 0 ? pendientes_ : (pos > 0 ? (estilos_->byte_at(pos - 1) - Caja::ESTILO_BASE) & 7 : 0);
+        pendientes_ = actual ^ bit;
+        return;
+    }
+    bool todos = true;
+    for (int i = ini; i < fin; i++)
+        if (texto_->byte_at(i) != '\n' && !(((estilos_->byte_at(i) - Caja::ESTILO_BASE) & 7) & bit)) { todos = false; break; }
+    std::string nuevo;
+    for (int i = ini; i < fin; i++) {
+        int b = (estilos_->byte_at(i) - Caja::ESTILO_BASE) & 7;
+        nuevo += static_cast<char>(Caja::ESTILO_BASE + (todos ? (b & ~bit) : (b | bit)));
+    }
+    estilos_->replace(ini, fin, nuevo.c_str());
+    redisplay_range(ini, fin);
+    redraw();
+}
+
 int EntradaCaja::handle(int e) {
     if (e == FL_KEYBOARD && Fl::event_key() == FL_Escape) {
         if (alTerminar) alTerminar();
         return 1;
     }
     if (e == FL_UNFOCUS) {
-        int r = Fl_Multiline_Input::handle(e);
+        int r = Fl_Text_Editor::handle(e);
         if (alTerminar) alTerminar();
         return r;
     }
-    return Fl_Multiline_Input::handle(e);
+    return Fl_Text_Editor::handle(e);
 }
 
 // ---- VistaDiapo ----------------------------------------------------------------------------
@@ -334,7 +413,7 @@ int VistaDiapo::handle(int e) {
             if (seleccion >= 0 && cajas[seleccion].tipo == Caja::TEXTO && Fl::event_length() > 0 &&
                 static_cast<unsigned char>(t[0]) >= 32 && t[0] != 127) {
                 ed_->editarTexto(seleccion);
-                ed_->entrada_->value("");
+                ed_->entrada_->vaciar();
                 return ed_->entrada_->handle(FL_KEYBOARD);
             }
             return 0;
@@ -497,9 +576,10 @@ EditorPresenta::EditorPresenta(int w, int h, const char* titulo) : dib_(&p_) {
     notas_->textsize(13);
     notas_->when(FL_WHEN_CHANGED);
     notas_->callback([](Fl_Widget*, void* v) { deMenu(v)->notasCambiaron(); }, this);
-    entrada_ = new EntradaCaja(0, 0, 10, 10);
+    textoCaja_ = new Fl_Text_Buffer();
+    estilosCaja_ = new Fl_Text_Buffer();
+    entrada_ = new EntradaCaja(0, 0, 10, 10, textoCaja_, estilosCaja_);
     entrada_->hide();
-    entrada_->wrap(1);
     window_->resizable(vista_);
     window_->end();
     window_->size_range(640, 400);
@@ -541,7 +621,11 @@ EditorPresenta::EditorPresenta(int w, int h, const char* titulo) : dib_(&p_) {
     documentoNuevo();
 }
 
-EditorPresenta::~EditorPresenta() { delete window_; }
+EditorPresenta::~EditorPresenta() {
+    delete window_;   // la entrada se desengancha de sus buffers
+    delete textoCaja_;
+    delete estilosCaja_;
+}
 
 void EditorPresenta::construirMenu() {
     gestor_->agregarMenuArchivo(menu_);
@@ -561,6 +645,7 @@ void EditorPresenta::construirMenu() {
     menu_->add("Diapositiva/Eliminar", 0, [](Fl_Widget*, void* v) { deMenu(v)->eliminarDiapositiva(); }, this, FL_MENU_DIVIDER);
     menu_->add("Diapositiva/Mover arriba", FL_COMMAND + FL_SHIFT + FL_Up, [](Fl_Widget*, void* v) { deMenu(v)->moverDiapositiva(-1); }, this);
     menu_->add("Diapositiva/Mover abajo", FL_COMMAND + FL_SHIFT + FL_Down, [](Fl_Widget*, void* v) { deMenu(v)->moverDiapositiva(1); }, this, FL_MENU_DIVIDER);
+    menu_->add("Diapositiva/Tema...", 0, [](Fl_Widget*, void* v) { deMenu(v)->elegirTema(); }, this);
     menu_->add("Diapositiva/Color de fondo...", 0, [](Fl_Widget*, void* v) { deMenu(v)->colorDeFondo(); }, this);
 
     menu_->add("Insertar/Cuadro de texto", FL_COMMAND + FL_SHIFT + 't', [](Fl_Widget*, void* v) { deMenu(v)->insertarTexto(); }, this);
@@ -568,7 +653,9 @@ void EditorPresenta::construirMenu() {
 
     menu_->add("Formato/Letra más grande", FL_COMMAND + ']', [](Fl_Widget*, void* v) { deMenu(v)->tamanoLetra(1); }, this);
     menu_->add("Formato/Letra más chica", FL_COMMAND + '[', [](Fl_Widget*, void* v) { deMenu(v)->tamanoLetra(-1); }, this);
-    menu_->add("Formato/Negrita", FL_COMMAND + 'b', [](Fl_Widget*, void* v) { deMenu(v)->alternar(&Caja::negrita); }, this);
+    menu_->add("Formato/Negrita", FL_COMMAND + 'b', [](Fl_Widget*, void* v) { deMenu(v)->formatoTexto(Caja::NEGRITA); }, this);
+    menu_->add("Formato/Cursiva", FL_COMMAND + 'i', [](Fl_Widget*, void* v) { deMenu(v)->formatoTexto(Caja::CURSIVA); }, this);
+    menu_->add("Formato/Subrayado", FL_COMMAND + 'u', [](Fl_Widget*, void* v) { deMenu(v)->formatoTexto(Caja::SUBRAYADO); }, this);
     menu_->add("Formato/Viñetas", FL_COMMAND + 'l', [](Fl_Widget*, void* v) { deMenu(v)->alternar(&Caja::vinetas); }, this);
     menu_->add("Formato/Centrar", FL_COMMAND + 'e', [](Fl_Widget*, void* v) { deMenu(v)->alternarCentro(); }, this, FL_MENU_DIVIDER);
     menu_->add("Formato/Color de letra...", 0, [](Fl_Widget*, void* v) { deMenu(v)->colorDeLetra(); }, this);
@@ -662,7 +749,9 @@ void EditorPresenta::rehacer() {
 void EditorPresenta::nuevaDiapositiva(Presentacion::Plantilla pl) {
     terminarEdicion();
     guardarEstado();
-    p_.diapositivas.insert(p_.diapositivas.begin() + actual_ + 1, Presentacion::dePlantilla(pl));
+    Diapositiva d = Presentacion::dePlantilla(pl);
+    Presentacion::copiarAspecto(diapo(), d);   // los colores (el tema) de la actual
+    p_.diapositivas.insert(p_.diapositivas.begin() + actual_ + 1, d);
     miniaturas_->invalidar(-1);
     gestor_->marcarModificado();
     ir(actual_ + 1);
@@ -895,12 +984,9 @@ void EditorPresenta::editarTexto(int i) {
     vista_->seleccion = i;
     entrada_->resize(x, y, w, h);
     double e = static_cast<double>(w) / std::max(1, c.w);
-    entrada_->textsize(std::max(11, std::min(36, static_cast<int>(c.tamano * std::min(e, 1.0) * 0.9))));
-    entrada_->textfont(c.negrita ? FL_HELVETICA_BOLD : FL_HELVETICA);
-    entrada_->value(c.texto.c_str());
+    entrada_->cargar(c, std::max(11, std::min(36, static_cast<int>(c.tamano * std::min(e, 1.0) * 0.9))));
     entrada_->show();
     entrada_->take_focus();
-    entrada_->insert_position(entrada_->size());
     window_->redraw();
 }
 
@@ -908,12 +994,21 @@ void EditorPresenta::terminarEdicion() {
     if (editando_ < 0) return;
     int i = editando_;
     editando_ = -1;   // antes de esconder: hide() manda FL_UNFOCUS y volveria a entrar aqui
-    std::string t = entrada_->value();
+    Caja nueva;
+    entrada_->leer(nueva.texto, nueva.estilos);
     entrada_->hide();
-    if (i < static_cast<int>(diapo().cajas.size()) && diapo().cajas[i].texto != t) {
-        guardarEstado();
-        diapo().cajas[i].texto = t;
-        cambio();
+    if (i < static_cast<int>(diapo().cajas.size())) {
+        Caja& c = diapo().cajas[i];
+        // la negrita de todo el cuadro paso a cada letra al editar: se vuelve a juntar
+        nueva.negrita = false;
+        nueva.normalizarEstilos();
+        if (c.texto != nueva.texto || c.estilos != nueva.estilos || c.negrita != nueva.negrita) {
+            guardarEstado();
+            c.texto = nueva.texto;
+            c.estilos = nueva.estilos;
+            c.negrita = nueva.negrita;
+            cambio();
+        }
     }
     vista_->take_focus();
     window_->redraw();
@@ -936,6 +1031,39 @@ void EditorPresenta::alternar(bool Caja::*campo) {
     if (s < 0 || s >= static_cast<int>(diapo().cajas.size()) || diapo().cajas[s].tipo != Caja::TEXTO) return;
     guardarEstado();
     diapo().cajas[s].*campo = !(diapo().cajas[s].*campo);
+    cambio();
+}
+
+void EditorPresenta::formatoTexto(int bit) {
+    if (editando_ >= 0) { entrada_->alternar(bit); return; }
+    if (bit == Caja::NEGRITA) { alternar(&Caja::negrita); return; }
+    // sin editar: a todo el texto del cuadro
+    int s = vista_->seleccion;
+    if (s < 0 || s >= static_cast<int>(diapo().cajas.size()) || diapo().cajas[s].tipo != Caja::TEXTO) return;
+    guardarEstado();
+    Caja& c = diapo().cajas[s];
+    c.estilos.resize(c.texto.size(), Caja::ESTILO_BASE);
+    bool todos = true;
+    for (size_t i = 0; i < c.texto.size(); i++) if (c.texto[i] != '\n' && !(c.bits(i) & bit)) todos = false;
+    for (size_t i = 0; i < c.estilos.size(); i++)
+        c.estilos[i] = static_cast<char>(Caja::ESTILO_BASE + (todos ? (c.bits(i) & ~bit) : (c.bits(i) | bit)));
+    c.normalizarEstilos();
+    cambio();
+}
+
+void EditorPresenta::elegirTema() {
+    terminarEdicion();
+    const auto& temas = Presentacion::temas();
+    // un menu emergente con los temas; se aplica a todas las diapositivas
+    std::vector<Fl_Menu_Item> items;
+    for (const Tema& t : temas) items.push_back({t.nombre, 0, nullptr, nullptr, 0, 0, 0, 0, 0});
+    items.push_back({nullptr, 0, nullptr, nullptr, 0, 0, 0, 0, 0});
+    const Fl_Menu_Item* m = items.data()->popup(vista_->x() + 40, vista_->y() + 10, "Tema (a todas las diapositivas)");
+    if (!m) return;
+    const Tema& t = temas[static_cast<size_t>(m - items.data())];
+    guardarEstado();
+    for (Diapositiva& d : p_.diapositivas) Presentacion::aplicarTema(t, d);
+    miniaturas_->invalidar(-1);
     cambio();
 }
 

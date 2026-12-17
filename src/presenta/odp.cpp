@@ -67,6 +67,13 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
                 modelos.push_back(&c);
             }
 
+    // estilos de texto para las partes con formato: uno por combinacion de bits (T1..T7)
+    auto nombreTramo = [](int bits) { return "T" + std::to_string(bits); };
+    bool tramos[8] = {false};
+    for (const Diapositiva& d : p.diapositivas)
+        for (const Caja& c : d.cajas)
+            for (size_t i = 0; i < c.estilos.size(); i++) tramos[c.bits(i)] = true;
+
     xml::Escritor w;
     w.abrir("office:document-content");
     odf::espaciosDeNombres(w);
@@ -98,6 +105,16 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
         w.cerrar();
         w.cerrar();
     }
+    for (int b = 1; b < 8; b++) {
+        if (!tramos[b]) continue;
+        w.abrir("style:style").attr("style:name", nombreTramo(b)).attr("style:family", "text");
+        w.abrir("style:text-properties");
+        if (b & Caja::NEGRITA) w.attr("fo:font-weight", "bold");
+        if (b & Caja::CURSIVA) w.attr("fo:font-style", "italic");
+        if (b & Caja::SUBRAYADO) w.attr("style:text-underline-style", "solid").attr("style:text-underline-width", "auto")
+                                  .attr("style:text-underline-color", "font-color");
+        w.cerrar().cerrar();
+    }
     w.abrir("text:list-style").attr("style:name", "L1");
     w.abrir("text:list-level-style-bullet").attr("text:level", "1").attr("text:bullet-char", "•");
     w.abrir("style:list-level-properties").attr("text:space-before", "0cm").attr("text:min-label-width", "0.8cm").cerrar();
@@ -126,12 +143,24 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
             std::string est = estilos[claveEstilo(c)];
             w.abrir("draw:text-box");
             if (c.vinetas) w.abrir("text:list").attr("text:style-name", "L1");
-            for (const std::string& l : lineas(c.texto)) {
+            for (size_t ini = 0;;) {
+                size_t fin = c.texto.find('\n', ini);
+                if (fin == std::string::npos) fin = c.texto.size();
                 if (c.vinetas) w.abrir("text:list-item");
                 w.abrir("text:p").attr("text:style-name", est);
-                textoConEspacios(w, l);
+                for (size_t a = ini; a < fin;) {   // tramos con el mismo formato
+                    int bits = c.bits(a);
+                    size_t b = a + 1;
+                    while (b < fin && c.bits(b) == bits) b++;
+                    if (bits) w.abrir("text:span").attr("text:style-name", nombreTramo(bits));
+                    textoConEspacios(w, c.texto.substr(a, b - a));
+                    if (bits) w.cerrar();
+                    a = b;
+                }
                 w.cerrar();
                 if (c.vinetas) w.cerrar();
+                if (fin >= c.texto.size()) break;
+                ini = fin + 1;
             }
             if (c.vinetas) w.cerrar();
             w.cerrar().cerrar();   // text-box, frame
@@ -181,7 +210,14 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
 
 namespace {
 
-struct EstiloTexto { double tamanoPt = 0; int negrita = -1; int centro = -1; long color = Caja::SIN_COLOR, fondo = Caja::SIN_COLOR; };
+struct EstiloTexto {
+    double tamanoPt = 0;
+    int negrita = -1, cursiva = -1, subrayado = -1, centro = -1;
+    long color = Caja::SIN_COLOR, fondo = Caja::SIN_COLOR;
+};
+
+// Un parrafo leido: el texto y un estilo por byte (ver Caja::estilos).
+struct ParrafoLeido { std::string texto, estilos; };
 
 struct LectorOdp {
     std::map<std::string, EstiloTexto> estilos;
@@ -199,6 +235,8 @@ struct LectorOdp {
                     if (fs->find('%') == std::string::npos) e.tamanoPt = odf::aPuntos(*fs);
                 if (const std::string* fw = t->attr("fo:font-weight")) e.negrita = *fw == "bold" || std::atoi(fw->c_str()) >= 600;
                 if (const std::string* fc = t->attr("fo:color")) e.color = odf::colorDe(*fc);
+                if (const std::string* fs = t->attr("fo:font-style")) e.cursiva = *fs == "italic" || *fs == "oblique";
+                if (const std::string* us = t->attr("style:text-underline-style")) e.subrayado = *us != "none";
             }
             if (const xml::Nodo* dp = n.hijo("style:drawing-page-properties"))
                 if (dp->attr("draw:fill", "") == "solid") e.fondo = odf::colorDe(dp->attr("draw:fill-color", ""));
@@ -217,7 +255,6 @@ struct LectorOdp {
                 c.tamano = std::max(8, static_cast<int>(std::lround(it->second.tamanoPt * escala)));
                 tamanoVisto = true;
             }
-            if (it->second.negrita >= 0) c.negrita = it->second.negrita;
             if (it->second.centro >= 0) c.alineacion = it->second.centro ? Caja::CENTRO : Caja::IZQUIERDA;
             if (it->second.color != Caja::SIN_COLOR) c.color = it->second.color;
         };
@@ -225,23 +262,38 @@ struct LectorOdp {
         for (const xml::Nodo& h : p.hijos) if (h.nombre == "text:span") usar(h.attr("text:style-name", ""));
     }
 
-    static std::string textoParrafo(const xml::Nodo& p) {
-        std::string t;
-        for (const xml::Nodo& h : p.hijos) {
-            if (h.esTexto()) t += h.texto;
-            else if (h.nombre == "text:s") t += std::string(std::max(1, std::atoi(h.attr("text:c", "1").c_str())), ' ');
-            else if (h.nombre == "text:tab") t += '\t';
-            else if (h.nombre == "text:line-break") t += ' ';
-            else t += textoParrafo(h);
-        }
-        return t;
+    int bitsCon(int bits, const std::string& estilo) const {
+        auto it = estilos.find(estilo);
+        if (it == estilos.end()) return bits;
+        auto poner = [&](int valor, int bit) { if (valor > 0) bits |= bit; else if (valor == 0) bits &= ~bit; };
+        poner(it->second.negrita, Caja::NEGRITA);
+        poner(it->second.cursiva, Caja::CURSIVA);
+        poner(it->second.subrayado, Caja::SUBRAYADO);
+        return bits;
     }
 
-    void parrafos(const xml::Nodo& n, Caja& c, std::vector<std::string>& out, bool& tamanoVisto, bool enLista) {
+    void textoParrafo(const xml::Nodo& p, int bits, ParrafoLeido& out) const {
+        auto agregar = [&](const std::string& t) {
+            out.texto += t;
+            out.estilos.append(t.size(), static_cast<char>(Caja::ESTILO_BASE + bits));
+        };
+        for (const xml::Nodo& h : p.hijos) {
+            if (h.esTexto()) agregar(h.texto);
+            else if (h.nombre == "text:s") agregar(std::string(std::max(1, std::min(1000, std::atoi(h.attr("text:c", "1").c_str()))), ' '));
+            else if (h.nombre == "text:tab") agregar("\t");
+            else if (h.nombre == "text:line-break") agregar(" ");
+            else if (h.nombre == "text:span") textoParrafo(h, bitsCon(bits, h.attr("text:style-name", "")), out);
+            else textoParrafo(h, bits, out);
+        }
+    }
+
+    void parrafos(const xml::Nodo& n, Caja& c, std::vector<ParrafoLeido>& out, bool& tamanoVisto, bool enLista) {
         for (const xml::Nodo& h : n.hijos) {
             if (h.nombre == "text:p" || h.nombre == "text:h") {
                 aplicar(h, c, tamanoVisto);
-                out.push_back(textoParrafo(h));
+                ParrafoLeido pl;
+                textoParrafo(h, bitsCon(0, h.attr("text:style-name", "")), pl);
+                out.push_back(std::move(pl));
                 if (enLista) c.vinetas = true;
             } else if (h.nombre == "text:list" || h.nombre == "text:list-item") {
                 parrafos(h, c, out, tamanoVisto, true);
@@ -291,9 +343,9 @@ bool abrirOdp(const std::string& ruta, Presentacion& p, std::string& error) {
                     if (!tb) continue;
                     Caja tmp;
                     bool visto = false;
-                    std::vector<std::string> ps;
+                    std::vector<ParrafoLeido> ps;
                     l.parrafos(*tb, tmp, ps, visto, false);
-                    for (size_t i = 0; i < ps.size(); i++) d.notas += (i ? "\n" : "") + ps[i];
+                    for (size_t i = 0; i < ps.size(); i++) d.notas += (i ? "\n" : "") + ps[i].texto;
                 }
                 continue;
             }
@@ -323,7 +375,7 @@ bool abrirOdp(const std::string& ruta, Presentacion& p, std::string& error) {
             if (clase == "title") { c.tamano = 60; c.negrita = false; }
             else c.tamano = 40;
             bool tamanoVisto = false;
-            std::vector<std::string> ps;
+            std::vector<ParrafoLeido> ps;
             l.parrafos(*tb, c, ps, tamanoVisto, false);
             if (clase == "outline") c.vinetas = true;
             if (ps.empty() && clase.empty()) {
@@ -332,7 +384,13 @@ bool abrirOdp(const std::string& ruta, Presentacion& p, std::string& error) {
                 d.cajas.push_back(c);
                 continue;
             }
-            for (size_t i = 0; i < ps.size(); i++) c.texto += (i ? "\n" : "") + ps[i];
+            for (size_t i = 0; i < ps.size(); i++) {
+                if (i) { c.texto += '\n'; c.estilos += Caja::ESTILO_BASE; }
+                c.texto += ps[i].texto;
+                c.estilos += ps[i].estilos;
+            }
+            c.negrita = false;   // la negrita (del parrafo o de tramos) vino en los estilos
+            c.normalizarEstilos();
             d.cajas.push_back(c);
         }
         p.diapositivas.push_back(d);

@@ -76,6 +76,7 @@ Presentacion presentacion() {
     Diapositiva d = Presentacion::dePlantilla(Presentacion::TITULO_Y_VINETAS);
     d.cajas[0].texto = "Puntos";
     d.cajas[1].texto = "uno\ndos\ntres";
+    d.cajas[1].estilos = "AAAABBBADDDD";   // "dos" en negrita, "tres" en cursiva
     p.diapositivas.push_back(d);
     return p;
 }
@@ -142,10 +143,14 @@ void comprobarPresentacion(const std::string& ruta, bool odp) {
     revisar(blanco, "el título sigue blanco");
     revisar(a.fondo == 0x1f4e79, "el fondo sigue azul");
     revisar(a.notas == "Saludar al público", "las notas del orador están (\"" + a.notas + "\")");
-    bool vinetas = false;
+    bool vinetas = false, tramos = false;
     for (const Caja& c : p.diapositivas[1].cajas)
-        if (c.texto == "uno\ndos\ntres") vinetas = c.vinetas;
+        if (c.texto == "uno\ndos\ntres") {
+            vinetas = c.vinetas;
+            tramos = !c.negrita && c.bits(0) == 0 && c.bits(4) == Caja::NEGRITA && c.bits(8) == Caja::CURSIVA;
+        }
     revisar(vinetas, "la lista con viñetas de la segunda está");
+    revisar(tramos, "\"dos\" sigue en negrita y \"tres\" en cursiva");
 }
 
 }  // namespace

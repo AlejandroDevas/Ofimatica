@@ -216,3 +216,90 @@ PRUEBA("presenta: notas sin presentation:class (como las guarda LibreOffice)") {
     if (!p.diapositivas.empty()) CHECK_EQ(p.diapositivas[0].notas, std::string("Saludar\ny seguir"));
     archivo::borrar(ruta);
 }
+
+PRUEBA("presenta: estilos por partes y negrita de todo el cuadro") {
+    Caja c;
+    c.texto = "uno dos\ntres";
+    c.estilos = "BBBBBBB" "A" "BBBB";               // todo en negrita (el salto no cuenta)
+    c.normalizarEstilos();
+    CHECK(c.negrita);
+    CHECK(c.estilos.empty());
+    c.negrita = false;
+    c.estilos = "AAAACCC";                           // "dos" en cursiva; corto: se completa
+    c.normalizarEstilos();
+    CHECK(!c.negrita);
+    CHECK_EQ(c.estilos.size(), c.texto.size());
+    CHECK_EQ(c.bits(4), static_cast<int>(Caja::CURSIVA));
+    CHECK_EQ(c.bits(10), 0);
+    c.estilos = std::string(c.texto.size(), 'A');
+    c.normalizarEstilos();
+    CHECK(c.estilos.empty());
+}
+
+PRUEBA("presenta: temas") {
+    Diapositiva d = Presentacion::dePlantilla(Presentacion::TITULO_Y_VINETAS);
+    const auto& temas = Presentacion::temas();
+    CHECK(temas.size() >= 4);
+    Presentacion::aplicarTema(temas[1], d);
+    CHECK_EQ(d.fondo, temas[1].fondo);
+    CHECK_EQ(d.cajas[0].color, temas[1].titulo);
+    CHECK_EQ(d.cajas[1].color, temas[1].texto);
+    Diapositiva nueva = Presentacion::dePlantilla(Presentacion::DOS_COLUMNAS);
+    Presentacion::copiarAspecto(d, nueva);
+    CHECK_EQ(nueva.fondo, temas[1].fondo);
+    CHECK_EQ(nueva.cajas[0].color, temas[1].titulo);
+    CHECK_EQ(nueva.cajas.back().color, temas[1].texto);
+    Presentacion::aplicarTema(temas[0], d);          // Blanco: sin colores
+    CHECK_EQ(d.fondo, static_cast<long>(Caja::SIN_COLOR));
+    CHECK_EQ(d.cajas[0].color, static_cast<long>(Caja::SIN_COLOR));
+}
+
+PRUEBA("presenta: estilos por partes en ODP y PPTX") {
+    Presentacion p;
+    Caja& c = p.diapositivas[0].cajas[1];
+    c.texto = "Precio  final: $10\nsubrayado";
+    c.estilos = std::string(c.texto.size(), 'A');
+    for (size_t i = 0; i < 6; i++) c.estilos[i] = 'B';             // "Precio" negrita
+    for (size_t i = 15; i < 18; i++) c.estilos[i] = 'D';           // "$10" cursiva
+    for (size_t i = 19; i < c.texto.size(); i++) c.estilos[i] = 'E';   // linea 2 subrayada
+    c.normalizarEstilos();
+    std::string ruta = "/tmp/prueba_tramos.odp", error, aviso;
+    CHECK(formatos::guardarOdp(p, ruta, error));
+    Presentacion r;
+    CHECK(formatos::abrirOdp(ruta, r, error));
+    const Caja& rc = r.diapositivas[0].cajas[1];
+    CHECK_EQ(rc.texto, c.texto);
+    CHECK_EQ(rc.estilos, c.estilos);
+    CHECK_EQ(rc.negrita, c.negrita);
+    CHECK(r.diapositivas[0].cajas[0].negrita);                 // el titulo sigue en negrita entera
+    CHECK(r.diapositivas[0].cajas[0].estilos.empty());
+    archivo::borrar(ruta);
+
+    std::string pres = "<p:presentation><p:sldIdLst><p:sldId r:id=\"rId2\"/></p:sldIdLst></p:presentation>";
+    std::string rels = "<Relationships><Relationship Id=\"rId2\" Target=\"slides/slide1.xml\"/></Relationships>";
+    std::string s1 =
+        "<p:sld><p:cSld><p:spTree><p:sp><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"6096000\" cy=\"1000000\"/></a:xfrm></p:spPr>"
+        "<p:txBody><a:p><a:r><a:rPr b=\"1\"/><a:t>Hola</a:t></a:r><a:r><a:t> a </a:t></a:r><a:r><a:rPr i=\"1\" u=\"sng\"/><a:t>todos</a:t></a:r></a:p>"
+        "<a:p><a:r><a:rPr u=\"none\"/><a:t>fin</a:t></a:r></a:p></p:txBody></p:sp>"
+        "<p:sp><p:spPr><a:xfrm><a:off x=\"0\" y=\"2000000\"/><a:ext cx=\"6096000\" cy=\"1000000\"/></a:xfrm></p:spPr>"
+        "<p:txBody><a:p><a:r><a:rPr b=\"1\"/><a:t>Todo</a:t></a:r></a:p><a:p><a:r><a:rPr b=\"1\"/><a:t>negrita</a:t></a:r></a:p></p:txBody></p:sp>"
+        "</p:spTree></p:cSld></p:sld>";
+    CHECK(archivo::escribir(ruta = "/tmp/prueba_tramos.pptx",
+                            zip::crear({{"ppt/presentation.xml", pres, true}, {"ppt/_rels/presentation.xml.rels", rels, true},
+                                        {"ppt/slides/slide1.xml", s1, true}})));
+    Presentacion x;
+    CHECK(formatos::abrirPptx(ruta, x, error, aviso));
+    if (x.diapositivas.size() == 1 && x.diapositivas[0].cajas.size() == 2) {
+        const Caja& a = x.diapositivas[0].cajas[0];
+        CHECK_EQ(a.texto, std::string("Hola a todos\nfin"));
+        CHECK(!a.negrita);
+        CHECK_EQ(a.bits(0), static_cast<int>(Caja::NEGRITA));
+        CHECK_EQ(a.bits(5), 0);
+        CHECK_EQ(a.bits(8), static_cast<int>(Caja::CURSIVA | Caja::SUBRAYADO));
+        CHECK_EQ(a.bits(14), 0);
+        const Caja& b = x.diapositivas[0].cajas[1];
+        CHECK(b.negrita);
+        CHECK(b.estilos.empty());
+    } else CHECK(false);
+    archivo::borrar(ruta);
+}

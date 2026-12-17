@@ -189,32 +189,44 @@ struct LectorPptx {
         if (!cuerpo) return;
         Caja c;
         c.tipo = Caja::TEXTO;
-        std::string t;
+        std::string t, est;   // texto y un estilo por byte
         int tamanoPt = 0;
-        bool negrita = false, centrado = false, primero = true, conVinetas = false, sinVinetas = false;
+        bool centrado = false, primero = true, conVinetas = false, sinVinetas = false;
         long color = Caja::SIN_COLOR;
         for (const xml::Nodo& par : cuerpo->hijos) {
             if (par.nombre != "a:p") continue;
-            std::string linea;
+            std::string linea, estLinea;
+            auto cerrarLinea = [&]() {
+                if (!primero) { t += '\n'; est += Caja::ESTILO_BASE; }
+                t += linea; est += estLinea;
+                primero = false;
+                linea.clear(); estLinea.clear();
+            };
             if (const xml::Nodo* pPr = par.hijo("a:pPr")) {
                 if (pPr->attr("algn", "") == "ctr" && primero) centrado = true;
                 if (pPr->hijo("a:buChar") || pPr->hijo("a:buAutoNum")) conVinetas = true;
                 if (pPr->hijo("a:buNone")) sinVinetas = true;
             }
             for (const xml::Nodo& run : par.hijos) {
-                if (run.nombre == "a:br") { t += (primero ? "" : "\n") + linea; primero = false; linea.clear(); continue; }
+                if (run.nombre == "a:br") { cerrarLinea(); continue; }
                 if (run.nombre != "a:r" && run.nombre != "a:fld") continue;
+                int bits = 0;
                 if (const xml::Nodo* rPr = run.hijo("a:rPr")) {
                     if (!tamanoPt) tamanoPt = std::max(0, std::min(4000, std::atoi(rPr->attr("sz", "0").c_str()) / 100));
-                    if (linea.empty() && t.empty() && rPr->attr("b", "0") == "1") negrita = true;
+                    if (rPr->attr("b", "0") == "1") bits |= Caja::NEGRITA;
+                    if (rPr->attr("i", "0") == "1") bits |= Caja::CURSIVA;
+                    if (rPr->attr("u", "none") != "none") bits |= Caja::SUBRAYADO;
                     if (color == Caja::SIN_COLOR) color = colorDe(rPr);
                 }
-                if (const xml::Nodo* at = run.hijo("a:t")) linea += at->textoTodo();
+                if (const xml::Nodo* at = run.hijo("a:t")) {
+                    std::string r = at->textoTodo();
+                    linea += r;
+                    estLinea.append(r.size(), static_cast<char>(Caja::ESTILO_BASE + bits));
+                }
             }
-            t += (primero ? "" : "\n") + linea;
-            primero = false;
+            cerrarLinea();
         }
-        while (!t.empty() && t.back() == '\n') t.pop_back();
+        while (!t.empty() && t.back() == '\n') { t.pop_back(); est.pop_back(); }
         if (t.empty()) return;   // marcadores vacios ("Haga clic para agregar texto") no se importan
         bool titulo = tipoPh == "title" || tipoPh == "ctrTitle";
         bool cuerpoPh = tipoPh == "body" || tipoPh == "obj" || (tipoPh.empty() == false && tipoPh != "title" &&
@@ -231,9 +243,12 @@ struct LectorPptx {
         }
         ubicar(c, r);
         c.texto = t;
+        c.estilos = est;
+        c.negrita = false;
+        c.normalizarEstilos();
         // 1 punto = 12 700 EMU
         c.tamano = std::max(8, std::min(400, entero(tamanoPt * 12700 * escala)));
-        c.negrita = negrita || titulo;
+        c.negrita = c.negrita || titulo;
         c.alineacion = centrado || tipoPh == "ctrTitle" ? Caja::CENTRO : Caja::IZQUIERDA;
         c.vinetas = conVinetas || (cuerpoPh && !sinVinetas);
         c.color = color == 0 ? Caja::SIN_COLOR : color;   // negro explicito == el de siempre

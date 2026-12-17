@@ -49,7 +49,9 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
   Bajarlo más exige recompilar FLTK sin pango/cairo (pendiente de decidir).
 - [x] 10. Presentaciones: color de fondo por diapositiva (o para todas), color
   de letra por cuadro, notas del orador (ODP y PPTX) y reordenar arrastrando las
-  miniaturas. Pendiente: temas y varios estilos en un mismo cuadro.
+  miniaturas. También temas de color y negrita, cursiva y subrayado por partes
+  dentro de un cuadro (ODP de ida y vuelta, leídos de PPTX, validados con
+  LibreOffice).
 - [x] 11. Presentaciones: importar PPTX (solo lectura): orden de diapositivas,
   cuadros de texto con su posición (también heredada del diseño y del patrón),
   tamaño, negrita, centrado y viñetas; grupos; imágenes PNG/JPEG (reducidas).

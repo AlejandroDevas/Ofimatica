@@ -133,9 +133,15 @@ usa ODS (o CSV): Excel abre ODS sin problema.
 - Haz clic en un cuadro para elegirlo. Arrástralo para moverlo, o usa las flechas (con
   Shift el paso es más largo). Se agranda o achica desde el cuadradito de su
   esquina. Doble clic o Enter para escribir en él; Esc para terminar.
-- **Formato**: letra más grande o más chica (Ctrl+] y Ctrl+[), negrita, viñetas,
+- **Formato**: letra más grande o más chica (Ctrl+] y Ctrl+[), viñetas,
   centrar y **Color de letra**. **Diapositiva → Color de fondo** pinta esta
   diapositiva o todas.
+- **Negrita, cursiva y subrayado** (Ctrl+B, Ctrl+I, Ctrl+U): mientras escribes
+  en un cuadro, se aplican a lo que elijas o, sin nada elegido, a lo que escribas
+  después. Con el cuadro solo elegido (sin escribir en él), a todo su texto.
+- **Diapositiva → Tema**: Blanco, Azul marino, Pizarra, Bosque, Papel o Alto
+  contraste. Cambia el fondo, el color de los títulos y el del resto del texto
+  en todas las diapositivas. Las diapositivas nuevas toman los colores de la actual.
 - **Reordenar**: arrastra una miniatura a otro lugar de la lista.
 - **Notas del orador**: el cuadro de abajo. Se guardan con la presentación y no
   se ven al presentar.

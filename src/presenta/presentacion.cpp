@@ -24,6 +24,58 @@ Caja cuerpo(int x, int w, bool vinetas) {
 
 }  // namespace
 
+void Caja::normalizarEstilos() {
+    if (estilos.empty()) return;
+    estilos.resize(texto.size(), ESTILO_BASE);
+    bool todoNegrita = false, algo = false;
+    for (size_t i = 0; i < texto.size(); i++) {
+        if (texto[i] == '\n') continue;
+        if (!algo) { todoNegrita = true; algo = true; }
+        if (!(bits(i) & NEGRITA)) todoNegrita = false;
+    }
+    if (todoNegrita) {
+        negrita = true;
+        for (size_t i = 0; i < estilos.size(); i++) estilos[i] = static_cast<char>(ESTILO_BASE + (bits(i) & ~NEGRITA));
+    }
+    for (size_t i = 0; i < estilos.size(); i++)
+        if (texto[i] != '\n' && bits(i)) return;
+    estilos.clear();
+}
+
+const std::vector<Tema>& Presentacion::temas() {
+    static const std::vector<Tema> t = {
+        {"Blanco", Caja::SIN_COLOR, Caja::SIN_COLOR, Caja::SIN_COLOR},
+        {"Azul marino", 0x1f3a5f, 0xffffff, 0xdde6f0},
+        {"Pizarra", 0x2b2b2b, 0xf2c14e, 0xeeeeee},
+        {"Bosque", 0xeef4ea, 0x2e5e2a, 0x333333},
+        {"Papel", 0xf6efe0, 0x7a3e1d, 0x3b3024},
+        {"Alto contraste", 0x000000, 0xffff00, 0xffffff},
+    };
+    return t;
+}
+
+void Presentacion::aplicarTema(const Tema& t, Diapositiva& d) {
+    d.fondo = t.fondo;
+    bool primero = true;
+    for (Caja& c : d.cajas) {
+        if (c.tipo != Caja::TEXTO) continue;
+        c.color = primero ? t.titulo : t.texto;
+        primero = false;
+    }
+}
+
+void Presentacion::copiarAspecto(const Diapositiva& de, Diapositiva& a) {
+    Tema t{"", de.fondo, Caja::SIN_COLOR, Caja::SIN_COLOR};
+    bool primero = true, hayTexto = false;
+    for (const Caja& c : de.cajas) {
+        if (c.tipo != Caja::TEXTO) continue;
+        if (primero) t.titulo = c.color; else if (!hayTexto) { t.texto = c.color; hayTexto = true; }
+        primero = false;
+    }
+    if (!hayTexto) t.texto = t.titulo == Caja::SIN_COLOR ? Caja::SIN_COLOR : t.titulo;
+    aplicarTema(t, a);
+}
+
 void Presentacion::vaciar() {
     diapositivas.clear();
     imagenes.clear();
