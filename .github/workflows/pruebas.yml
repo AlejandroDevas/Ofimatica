@@ -80,11 +80,10 @@ jobs:
         run: make test
       - name: Exportar a PDF y leerlo
         run: scripts/probar_pdf.sh
-      - name: Arranque y capturas
+      - name: Capturas
         run: |
           mkdir -p capturas
           for p in mi_ofimatica mi_ofimatica_texto mi_ofimatica_calc mi_ofimatica_presenta; do
-            MI_OFIMATICA_MEDIR=1 timeout 60 ./$p.exe | tail -1 || true
             MI_OFIMATICA_CAPTURA=capturas/$p.png MI_OFIMATICA_ESPERA=2 timeout 60 ./$p.exe || true
           done
           ls -la capturas *.exe

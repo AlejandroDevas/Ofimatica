@@ -1,4 +1,5 @@
 #include "ortografia.h"
+#include <cstdlib>
 #include <FL/Fl.H>
 #include <algorithm>
 #include <cctype>
