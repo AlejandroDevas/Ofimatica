@@ -45,7 +45,7 @@ OBJ_PRUEBAS = $(PRUEBAS:.cpp=.o)
 MODELOS     = src/calc/formula.o src/calc/libro.o src/calc/ods.o src/calc/xlsx.o src/calc/grafico_datos.o src/calc/busqueda.o src/texto/doc_texto.o src/texto/odt.o src/texto/markdown.o src/texto/docx.o \
               src/presenta/presentacion.o src/presenta/odp.o src/presenta/pptx.o
 
-OBJETOS   = $(OBJ_COMUN) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(OBJ_LANZADOR) $(OBJ_PRUEBAS)
+OBJETOS   = $(OBJ_COMUN) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(OBJ_LANZADOR) $(OBJ_PRUEBAS) tools/muestras.o
 DEPS      = $(OBJETOS:.o=.d)
 
 PROGRAMAS = mi_ofimatica mi_ofimatica_texto mi_ofimatica_calc mi_ofimatica_presenta
@@ -71,6 +71,9 @@ tests/bin/pruebas: $(OBJ_PRUEBAS) $(MODELOS) $(LIBCOMUN)
 	@mkdir -p tests/bin
 	$(CXX) $(LDFLAGS) -o $@ $^ -ljpeg -lz
 
+tools/muestras: tools/muestras.o $(MODELOS) $(LIBCOMUN)
+	$(CXX) $(LDFLAGS) -o $@ $^ -ljpeg -lz
+
 test: tests/bin/pruebas
 	./tests/bin/pruebas
 
@@ -87,7 +90,7 @@ asan:
 	@$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	rm -f $(OBJETOS) $(DEPS) $(LIBCOMUN) $(PROGRAMAS) tests/bin/pruebas tests/bin/pruebas_asan
+	rm -f $(OBJETOS) $(DEPS) $(LIBCOMUN) $(PROGRAMAS) tests/bin/pruebas tests/bin/pruebas_asan tools/muestras
 	rm -rf dist/estatico
 
 # ---- instalacion y paquetes -------------------------------------------------

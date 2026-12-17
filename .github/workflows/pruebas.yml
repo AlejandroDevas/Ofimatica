@@ -20,3 +20,14 @@ jobs:
         run: make test
       - name: Pruebas con ASan y UBSan
         run: make asan
+
+  libreoffice:
+    # Nuestros ODT/ODS/ODP pasan por LibreOffice (ODF, Office y PDF) y se vuelven a leer
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Dependencias
+        run: pacman -Syu --noconfirm --needed base-devel fltk libjpeg-turbo zlib git libreoffice-fresh ttf-dejavu
+      - uses: actions/checkout@v4
+      - name: Validar con LibreOffice
+        run: scripts/validar_libreoffice.sh
