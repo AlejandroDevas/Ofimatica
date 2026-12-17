@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "doc_texto.h"
 
 namespace estilo {
@@ -78,4 +79,57 @@ void DocTexto::normalizar() {
         if (fin < texto.size()) estilos[fin] = estilo::codigo(tipo, 0);
         i = fin + 1;
     }
+}
+
+namespace {
+
+size_t caracteres(const std::string& s) {
+    size_t n = 0;
+    for (unsigned char c : s) if ((c & 0xC0) != 0x80) n++;
+    return n;
+}
+
+}  // namespace
+
+bool tablaComoTexto(const std::string& tsv, std::string& salida) {
+    // filas y celdas (un campo entre comillas puede tener tabuladores o saltos)
+    std::vector<std::vector<std::string>> filas(1);
+    std::string campo;
+    bool comillas = false;
+    for (size_t i = 0; i < tsv.size(); i++) {
+        char c = tsv[i];
+        if (comillas) {
+            if (c == '"') {
+                if (i + 1 < tsv.size() && tsv[i + 1] == '"') { campo += '"'; i++; }
+                else comillas = false;
+            } else campo += (c == '\n' || c == '\t') ? ' ' : c;
+        } else if (c == '"' && campo.empty()) comillas = true;
+        else if (c == '\t') { filas.back().push_back(campo); campo.clear(); }
+        else if (c == '\r') {}
+        else if (c == '\n') { filas.back().push_back(campo); campo.clear(); filas.emplace_back(); }
+        else campo += c;
+    }
+    if (!campo.empty() || !filas.back().empty()) filas.back().push_back(campo);
+    while (!filas.empty() && filas.back().empty()) filas.pop_back();
+    if (filas.size() < 2) return false;
+    size_t columnas = filas[0].size();
+    if (columnas < 2) return false;
+    for (const auto& f : filas) if (f.size() != columnas) return false;
+
+    const size_t TAB = 8;
+    std::vector<size_t> ancho(columnas, 0);   // en tabuladores
+    for (const auto& f : filas)
+        for (size_t c = 0; c + 1 < columnas; c++) ancho[c] = std::max(ancho[c], caracteres(f[c]) / TAB + 1);
+    std::string r;
+    for (const auto& f : filas) {
+        for (size_t c = 0; c < columnas; c++) {
+            r += f[c];
+            if (c + 1 < columnas) r += std::string(ancho[c] - caracteres(f[c]) / TAB, '\t');
+        }
+        // sin espacios al final: el ultimo campo vacio no deja tabuladores colgando
+        while (!r.empty() && r.back() == '\t') r.pop_back();
+        r += '\n';
+    }
+    salida = r;
+    return true;
 }

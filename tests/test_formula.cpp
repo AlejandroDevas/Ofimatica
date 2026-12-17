@@ -2,6 +2,7 @@
 #include <cmath>
 #include "prueba.h"
 #include "../src/calc/libro.h"
+#include "../src/calc/grafico_datos.h"
 
 static double num(Libro& l, int f, int c, int h = 0) { return l.valor(h, f, c).num; }
 static std::string ver(Libro& l, int f, int c, int h = 0) { return l.mostrar(h, f, c); }
@@ -236,4 +237,25 @@ PRUEBA("formula: TSV del portapapeles") {
     l.poner(0, 0, 0, "x");
     l.poner(0, 0, 1, "=1+1");
     CHECK_EQ(l.aTsv(0, 0, 0, 100, 100), std::string("x\t2\n"));
+}
+
+PRUEBA("grafico: datos de un rango con encabezados y etiquetas") {
+    Libro l;
+    const char* t[4][3] = {{"Mes", "Ventas", "Gastos"}, {"Ene", "10", "4"}, {"Feb", "20", "=B3/2"}, {"Mar", "15", "x"}};
+    for (int f = 0; f < 4; f++) for (int c = 0; c < 3; c++) l.poner(0, f, c, t[f][c]);
+    DatosGrafico d = DatosGrafico::deRango(l, 0, 0, 0, 1000, 1000);
+    CHECK_EQ(d.error, std::string(""));
+    CHECK_EQ(d.etiquetas.size(), static_cast<size_t>(3));
+    CHECK_EQ(d.etiquetas[1], std::string("Feb"));
+    CHECK_EQ(d.series.size(), static_cast<size_t>(2));
+    CHECK_EQ(d.series[1].nombre, std::string("Gastos"));
+    CHECK_EQ(d.series[1].valores[1], 10.0);
+    CHECK_EQ(d.series[1].valores[2], 0.0);   // texto cuenta como 0
+    DatosGrafico v = DatosGrafico::deRango(l, 0, 0, 0, 3, 0);
+    CHECK(!v.error.empty());
+    double a, b, p;
+    escalaEje(3, 87, a, b, p);
+    CHECK_EQ(a, 0.0); CHECK_EQ(b, 100.0); CHECK_EQ(p, 20.0);
+    escalaEje(-12, 30, a, b, p);
+    CHECK_EQ(a, -20.0); CHECK_EQ(b, 30.0); CHECK_EQ(p, 10.0);
 }

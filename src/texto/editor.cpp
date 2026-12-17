@@ -30,6 +30,14 @@ Editor* deMenu(void* v) { return static_cast<Editor*>(v); }
 }
 
 int AreaTexto::handle(int e) {
+    if (e == FL_PASTE && Fl::event_text()) {
+        // una tabla de la hoja de calculo se pega con las columnas alineadas
+        static std::string tabla;
+        if (tablaComoTexto(Fl::event_text(), tabla)) {
+            Fl::e_text = const_cast<char*>(tabla.c_str());
+            Fl::e_length = static_cast<int>(tabla.size());
+        }
+    }
     if (e == FL_MOUSEWHEEL && (Fl::event_state() & FL_CTRL)) {
         if (alZoom) alZoom(Fl::event_dy() < 0 ? 1 : -1);
         return 1;

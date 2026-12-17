@@ -75,6 +75,8 @@ public:
     // Compila desde OpenFormula (lo que guarda LibreOffice en ODS).
     static Formula deOpenFormula(const std::string& of);
 
+    // false si usa funciones o nombres que no conocemos (daria #NOMBRE?).
+    bool todoConocido() const;
     bool esFecha() const;   // la formula es HOY(): se muestra como fecha
 
     // Nombres de celda y columna: (0,0) -> "A1", columna 27 -> "AB".

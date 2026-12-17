@@ -156,3 +156,12 @@ PRUEBA("texto: importar DOCX") {
     CHECK(ps[2].lista);
     archivo::borrar(r);
 }
+
+PRUEBA("texto: pegar una tabla de la hoja de calculo") {
+    std::string r;
+    CHECK(!tablaComoTexto("una sola linea\tcon tab", r));
+    CHECK(!tablaComoTexto("a\tb\nc\n", r));             // filas distintas: no es tabla
+    CHECK(!tablaComoTexto("texto normal\nen dos lineas\n", r));
+    CHECK(tablaComoTexto("Producto\tPrecio\nManzanas verdes\t1.5\n\"con\ttab\"\t2\n", r));
+    CHECK_EQ(r, std::string("Producto\tPrecio\nManzanas verdes\t1.5\ncon tab\t\t2\n"));
+}

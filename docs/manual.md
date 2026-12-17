@@ -38,6 +38,8 @@ en LibreOffice, en Microsoft Office y en Google Docs.
 - **Buscar** (Ctrl+F, siguiente con F3), **reemplazar** (Ctrl+H) e **ir a la línea** (Ctrl+G).
 - **Ver**: tipo y tamaño de letra, zoom (Ctrl + rueda del ratón), ajuste de
   línea, números de línea y barra de estado con el conteo de palabras.
+- **Pegar una tabla**: lo que se copia de la hoja de cálculo (Ctrl+C) se pega
+  en el texto con las columnas alineadas con tabuladores.
 - **Herramientas → Revisar ortografía** (F7). Subraya en rojo las palabras
   desconocidas. Requiere Hunspell y un diccionario de español; en Arch se
   instalan con `sudo pacman -S hunspell hunspell-es_any`.
@@ -85,6 +87,18 @@ se separan con `;`.
   renombra. Ctrl+RePág y Ctrl+AvPág pasan de una hoja a otra.
 - **Datos → Ordenar**: ordena el rango elegido por la columna de la celda activa. Si no
   hay rango, ordena toda la tabla. Si la primera fila tiene títulos, se respeta.
+
+### Gráficos
+Elige un rango (por ejemplo, meses en la primera columna y ventas en las
+siguientes, con títulos en la primera fila) y usa **Datos → Gráfico del rango**
+(F11). Sin rango, se grafica toda la tabla. En la ventana del gráfico se elige
+barras, líneas o pastel, se cambia el título y se guarda como PNG o PDF.
+
+### Archivos de Excel
+Los `.xlsx` se abren con sus hojas, fórmulas, formatos de número, negrita y
+anchos de columna. Si una fórmula usa una función que este programa no tiene,
+se conserva el último valor que calculó Excel y se avisa al abrir. Para guardar,
+usa ODS (o CSV): Excel abre ODS sin problema.
 
 ## Mis Presentaciones
 

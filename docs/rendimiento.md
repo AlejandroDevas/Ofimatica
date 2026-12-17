@@ -120,3 +120,15 @@ programa elegido (`execv`), así que no queda ocupando memoria.
 libstdc++ incluidos (`ldd` ya no los lista). X11, cairo, pango y fontconfig
 siguen siendo del sistema. Para distros viejas hay que compilarlo en la más
 vieja que se quiera soportar, porque glibc solo es compatible hacia adelante.
+
+## Fase 5 (2026-12-16): extras
+
+- **XLSX**: lectura propia con zlib y el XML de `comun/`. Lee textos compartidos,
+  fórmulas (incluidas las compartidas, que se desplazan), formatos de número,
+  negrita y anchos de columna. Si una fórmula usa una función desconocida, se
+  queda el valor que guardó Excel.
+- **Gráficos**: se dibujan con las primitivas de FLTK, sin bibliotecas extra. En
+  la ASUS, la ventana del gráfico abre al instante con el ejemplo de 3 filas.
+- **Pegar una tabla en el texto**: probado con pruebas unitarias. El pegado
+  real entre dos programas no se pudo automatizar en la ASUS, porque no tiene
+  `xclip` y el portapapeles de X desaparece al cerrar el programa que copió.

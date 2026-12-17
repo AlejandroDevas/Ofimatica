@@ -767,6 +767,14 @@ std::vector<Formula::Rango> Formula::referencias() const {
     return v;
 }
 
+bool Formula::todoConocido() const {
+    for (const Nodo& n : nodos_) {
+        if (n.op == Nodo::FUNC && !buscarFuncion(n.txt)) return false;
+        if (n.op == Nodo::ERR && n.txt == "#NOMBRE?") return false;
+    }
+    return true;
+}
+
 bool Formula::esFecha() const {
     return valida() && raiz_ >= 0 && nodos_[raiz_].op == Nodo::FUNC &&
            (nodos_[raiz_].txt == "HOY" || nodos_[raiz_].txt == "TODAY");

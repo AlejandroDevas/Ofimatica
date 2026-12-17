@@ -55,4 +55,10 @@ struct DocTexto {
     void normalizar();
 };
 
+// Una tabla copiada de una hoja de calculo (texto separado por tabuladores, varias
+// filas con la misma cantidad de columnas) convertida en texto con las columnas
+// alineadas con tabuladores (cada 8 caracteres, como Fl_Text_Buffer). Si el
+// texto no es una tabla, devuelve false y no toca "salida".
+bool tablaComoTexto(const std::string& tsv, std::string& salida);
+
 #endif

@@ -101,6 +101,7 @@ private:
     void menuContextual(int x, int y);
     void imprimir();
     void exportarPdf();
+    void graficar();
 };
 
 #endif

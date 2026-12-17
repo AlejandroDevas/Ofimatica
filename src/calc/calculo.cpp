@@ -12,6 +12,7 @@
 #include <FL/fl_draw.H>
 #include "archivo.h"
 #include "formatos_calc.h"
+#include "grafico.h"
 #include "impresion_calc.h"
 
 namespace {
@@ -194,7 +195,8 @@ void Calculo::construirMenu() {
     }, this);
 
     menu_->add("Datos/Ordenar de menor a mayor", 0, [](Fl_Widget*, void* v) { deMenu(v)->ordenar(true); }, this);
-    menu_->add("Datos/Ordenar de mayor a menor", 0, [](Fl_Widget*, void* v) { deMenu(v)->ordenar(false); }, this);
+    menu_->add("Datos/Ordenar de mayor a menor", 0, [](Fl_Widget*, void* v) { deMenu(v)->ordenar(false); }, this, FL_MENU_DIVIDER);
+    menu_->add("Datos/Gráfico del rango...", FL_F + 11, [](Fl_Widget*, void* v) { deMenu(v)->graficar(); }, this);
 }
 
 void Calculo::mostrar() {
@@ -666,4 +668,19 @@ void Calculo::exportarPdf() {
     std::string sugerido = gestor_->ruta().empty() ? "hoja.pdf" : archivo::cambiarExtension(archivo::nombre(gestor_->ruta()), "pdf");
     std::string err;
     if (!impresion_calc::exportarPdf(libro_, hoja(), sugerido, err) && !err.empty()) fl_alert("%s", err.c_str());
+}
+
+void Calculo::graficar() {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    if (!tabla_->rangoMultiple()) {   // sin rango: toda la tabla
+        int uf, uc;
+        libro_.areaUsada(hoja(), uf, uc);
+        f1 = c1 = 0; f2 = uf; c2 = uc;
+    }
+    DatosGrafico d = DatosGrafico::deRango(libro_, hoja(), f1, c1, f2, c2);
+    if (!d.error.empty()) { fl_alert("%s\n\nElige un rango con números (y, si quieres, títulos en la primera fila y columna).", d.error.c_str()); return; }
+    std::string titulo = d.series.size() == 1 ? d.series[0].nombre : libro_.nombreHoja(hoja());
+    grafico::mostrar(d, titulo);
 }

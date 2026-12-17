@@ -139,10 +139,10 @@ Funciones:
 - [x] Manual corto de usuario.
 
 ### Fase 5: Extras opcionales (según demanda)
-- [x] Importar DOCX (hecho en la Fase 1b). Importar XLSX: pendiente.
-- Gráficos simples (barras, líneas, pastel) en la hoja de cálculo.
+- [x] Importar DOCX (hecho en la Fase 1b) e importar XLSX (hojas, fórmulas también compartidas, formatos y anchos).
+- [x] Gráficos simples (barras, líneas, pastel) en la hoja de cálculo, que se guardan como PNG o PDF.
 - [x] Corrector ortográfico con Hunspell, opcional porque los diccionarios ocupan 5–20 MB (hecho en la Fase 1b).
-- Insertar una tabla de la hoja de cálculo en el texto.
+- [x] Insertar una tabla de la hoja de cálculo en el texto: al pegarla, las columnas quedan alineadas con tabuladores.
 
 ## 6. Reglas de rendimiento para todo el código
 1. Dibujar solo lo visible. `Fl_Table` ya lo hace; hay que mantenerlo así en el texto y en las presentaciones.

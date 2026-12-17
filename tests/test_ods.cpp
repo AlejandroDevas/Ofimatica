@@ -75,3 +75,53 @@ PRUEBA("ods: filas y columnas repetidas como las escribe LibreOffice") {
     CHECK_EQ(aviso, std::string(""));
     archivo::borrar(ruta);
 }
+
+PRUEBA("xlsx: textos, numeros, formulas compartidas y formatos") {
+    std::string wb =
+        "<workbook xmlns:r=\"r\"><sheets><sheet name=\"Ventas\" sheetId=\"1\" r:id=\"rId1\"/>"
+        "<sheet name=\"Otra hoja\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>";
+    std::string rels =
+        "<Relationships><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/>"
+        "<Relationship Id=\"rId2\" Target=\"/xl/worksheets/sheet2.xml\"/></Relationships>";
+    std::string ss = "<sst><si><t>Producto</t></si><si><r><t>Pre</t></r><r><rPr><b/></rPr><t>cio</t></r></si><si><t>123</t></si></sst>";
+    std::string st =
+        "<styleSheet><numFmts><numFmt numFmtId=\"164\" formatCode=\"&quot;$&quot;#,##0.00\"/></numFmts>"
+        "<fonts><font/><font><b/></font></fonts>"
+        "<cellXfs><xf numFmtId=\"0\" fontId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\"/><xf numFmtId=\"164\" fontId=\"0\"/>"
+        "<xf numFmtId=\"14\" fontId=\"0\"/><xf numFmtId=\"9\" fontId=\"0\"/></cellXfs></styleSheet>";
+    std::string s1 =
+        "<worksheet><cols><col min=\"1\" max=\"1\" width=\"20\"/></cols><sheetData>"
+        "<row r=\"1\"><c r=\"A1\" t=\"s\" s=\"1\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row>"
+        "<row r=\"2\"><c r=\"A2\" t=\"s\"><v>2</v></c><c r=\"B2\" s=\"2\"><v>10.5</v></c><c r=\"C2\"><f t=\"shared\" ref=\"C2:C3\" si=\"0\">B2*2</f><v>21</v></c></row>"
+        "<row r=\"3\"><c r=\"B3\" s=\"2\"><v>4</v></c><c r=\"C3\"><f t=\"shared\" si=\"0\"/><v>8</v></c><c r=\"D3\"><f>SUM(B2:B3)</f><v>14.5</v></c></row>"
+        "<row r=\"4\"><c r=\"A4\" s=\"3\"><v>45000</v></c><c r=\"B4\" s=\"4\"><v>0.25</v></c><c r=\"C4\" t=\"b\"><v>1</v></c>"
+        "<c r=\"D4\"><f>XLOOKUP(1,B2:B3,C2:C3)</f><v>99</v></c><c r=\"E4\" t=\"inlineStr\"><is><t>suelto</t></is></c></row>"
+        "</sheetData></worksheet>";
+    std::string s2 = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><f>Ventas!D3*2</f><v>29</v></c></row></sheetData></worksheet>";
+    std::string datos = zip::crear({{"xl/workbook.xml", wb, true}, {"xl/_rels/workbook.xml.rels", rels, true},
+                                    {"xl/sharedStrings.xml", ss, true}, {"xl/styles.xml", st, true},
+                                    {"xl/worksheets/sheet1.xml", s1, true}, {"xl/worksheets/sheet2.xml", s2, true}});
+    std::string ruta = "/tmp/prueba_ofimatica.xlsx", error, aviso;
+    CHECK(archivo::escribir(ruta, datos));
+    Libro l;
+    CHECK(formatos::abrirXlsx(ruta, l, error, aviso));
+    CHECK_EQ(l.hojas(), 2);
+    CHECK_EQ(l.nombreHoja(0), std::string("Ventas"));
+    CHECK_EQ(l.crudo(0, 0, 1), std::string("Precio"));
+    CHECK(l.formato(0, 0, 0).negrita);
+    CHECK_EQ(l.crudo(0, 1, 0), std::string("'123"));       // texto que parece numero
+    CHECK_EQ(l.mostrar(0, 1, 1), std::string("$10.50"));
+    CHECK_EQ(l.crudo(0, 2, 2), std::string("=B3*2"));        // formula compartida desplazada
+    CHECK_EQ(l.crudo(0, 2, 3), std::string("=SUMA(B2:B3)"));
+    CHECK_EQ(l.mostrar(0, 2, 3), std::string("14.5"));
+    CHECK_EQ(l.formato(0, 3, 0).tipo, Formato::FECHA);
+    CHECK_EQ(l.mostrar(0, 3, 0), std::string("15/03/2023"));
+    CHECK_EQ(l.mostrar(0, 3, 1), std::string("25%"));
+    CHECK_EQ(l.mostrar(0, 3, 2), std::string("VERDADERO"));
+    CHECK_EQ(l.crudo(0, 3, 3), std::string("99"));           // funcion desconocida: el valor
+    CHECK_EQ(l.crudo(0, 3, 4), std::string("suelto"));
+    CHECK_EQ(l.anchoColumna(0, 0), 145);
+    CHECK_EQ(l.mostrar(1, 0, 0), std::string("29"));
+    CHECK(aviso.find("1 fórmulas") != std::string::npos);
+    archivo::borrar(ruta);
+}
