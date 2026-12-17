@@ -1,3 +1,4 @@
+#include <memory>
 #include <new>
 #include <stdexcept>
 #include "gestor_archivo.h"
@@ -155,7 +156,13 @@ bool GestorArchivo::abrirRuta(const std::string& rutaDada) {
     Config::global().agregarReciente(ruta);
     Config::global().poner("general.ultimo_dir", archivo::directorio(ruta));
     dejarLimpio();
-    if (!error.empty()) fl_message("%s", error.c_str());   // avisos que no impiden abrir
+    // Avisos que no impiden abrir: se muestran cuando el bucle de eventos ya corre,
+    // asi la ventana aparece primero con el documento detras del mensaje.
+    if (!error.empty())
+        Fl::add_timeout(0.0, [](void* v) {
+            std::unique_ptr<std::string> m(static_cast<std::string*>(v));
+            fl_message("%s", m->c_str());
+        }, new std::string(error));
     return true;
 }
 

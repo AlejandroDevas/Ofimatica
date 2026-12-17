@@ -13,6 +13,8 @@
 #include <FL/Fl_JPEG_Image.H>
 #include <memory>
 #include <FL/Fl_Shared_Image.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Color_Chooser.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
 #include "archivo.h"
@@ -23,6 +25,7 @@ namespace {
 const int ALTO_MENU = 25;
 const int ANCHO_MINIATURAS = 190;
 const int ASA = 8;
+const int ALTO_NOTAS = 90;   // panel de notas del orador, debajo de la diapositiva
 const int MAX_ANCHO_IMAGEN = 1366;   // las imagenes se guardan reducidas a esto
 const int MAX_ALTO_IMAGEN = 768;
 const size_t MAX_DESHACER = 50;
@@ -35,6 +38,13 @@ Miniaturas::Miniaturas(int x, int y, int w, int h, Presentacion* p, Dibujante* d
     : Fl_Widget(x, y, w, h), p_(p), dib_(d) {}
 
 int Miniaturas::altoItem() const { return (w() - 30) * 9 / 16 + 14; }
+
+// Indice del hueco mas cercano a la altura ey (0 = antes de la primera).
+int Miniaturas::indiceEn(int ey) const {
+    int n = static_cast<int>(p_->diapositivas.size());
+    int i = (ey - y() - 2 + desplazamiento_ + altoItem() / 2) / altoItem();
+    return std::max(0, std::min(n, i));
+}
 
 void Miniaturas::invalidar(int i) {
     if (i < 0) cache_.clear();
@@ -94,6 +104,11 @@ void Miniaturas::draw() {
         fl_font(FL_HELVETICA, 11);
         fl_draw(std::to_string(i + 1).c_str(), x() + 2, yy, 18, 14, FL_ALIGN_RIGHT);
     }
+    if (destino_ >= 0) {   // donde caeria la miniatura que se arrastra
+        int yy = y() + 6 + destino_ * altoItem() - desplazamiento_ - 6;
+        fl_color(FL_SELECTION_COLOR);
+        fl_rectf(x() + 18, yy - 2, w() - 22, 4);
+    }
     fl_pop_clip();
 }
 
@@ -101,7 +116,31 @@ int Miniaturas::handle(int e) {
     switch (e) {
         case FL_PUSH: {
             int i = (Fl::event_y() - y() - 2 + desplazamiento_) / altoItem();
-            if (i >= 0 && i < static_cast<int>(p_->diapositivas.size()) && alElegir) alElegir(i);
+            arrastrada_ = destino_ = -1;
+            if (i >= 0 && i < static_cast<int>(p_->diapositivas.size())) {
+                if (alElegir) alElegir(i);
+                arrastrada_ = i;
+            }
+            return 1;
+        }
+        case FL_DRAG: {
+            if (arrastrada_ < 0) return 1;
+            // cerca del borde, la lista se desplaza sola
+            if (Fl::event_y() < y() + 10) desplazar(desplazamiento_ - altoItem() / 4);
+            else if (Fl::event_y() > y() + h() - 10) desplazar(desplazamiento_ + altoItem() / 4);
+            int d = indiceEn(Fl::event_y());
+            // soltarla justo arriba o abajo de si misma no la mueve
+            if (d == arrastrada_ || d == arrastrada_ + 1) d = -1;
+            if (d != destino_) { destino_ = d; redraw(); }
+            return 1;
+        }
+        case FL_RELEASE: {
+            int desde = arrastrada_, hasta = destino_;
+            arrastrada_ = destino_ = -1;
+            if (desde >= 0 && hasta >= 0) {
+                redraw();
+                if (alReordenar) alReordenar(desde, hasta > desde ? hasta - 1 : hasta);
+            }
             return 1;
         }
         case FL_MOUSEWHEEL:
@@ -449,7 +488,15 @@ EditorPresenta::EditorPresenta(int w, int h, const char* titulo) : dib_(&p_) {
     miniaturas_ = new Miniaturas(0, ALTO_MENU, ANCHO_MINIATURAS - 14, h - ALTO_MENU, &p_, &dib_);
     miniaturas_->barra = new Fl_Scrollbar(ANCHO_MINIATURAS - 14, ALTO_MENU, 14, h - ALTO_MENU);
     miniaturas_->barra->type(FL_VERTICAL);
-    vista_ = new VistaDiapo(ANCHO_MINIATURAS, ALTO_MENU, w - ANCHO_MINIATURAS, h - ALTO_MENU, this);
+    vista_ = new VistaDiapo(ANCHO_MINIATURAS, ALTO_MENU, w - ANCHO_MINIATURAS, h - ALTO_MENU - ALTO_NOTAS, this);
+    Fl_Box* rotulo = new Fl_Box(ANCHO_MINIATURAS, h - ALTO_NOTAS, w - ANCHO_MINIATURAS, 18, "Notas del orador (no se ven al presentar):");
+    rotulo->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    rotulo->labelsize(12);
+    notas_ = new Fl_Multiline_Input(ANCHO_MINIATURAS, h - ALTO_NOTAS + 18, w - ANCHO_MINIATURAS, ALTO_NOTAS - 18);
+    notas_->wrap(1);
+    notas_->textsize(13);
+    notas_->when(FL_WHEN_CHANGED);
+    notas_->callback([](Fl_Widget*, void* v) { deMenu(v)->notasCambiaron(); }, this);
     entrada_ = new EntradaCaja(0, 0, 10, 10);
     entrada_->hide();
     entrada_->wrap(1);
@@ -462,6 +509,7 @@ EditorPresenta::EditorPresenta(int w, int h, const char* titulo) : dib_(&p_) {
         static_cast<Miniaturas*>(v)->desplazar(static_cast<Fl_Scrollbar*>(w)->value());
     }, miniaturas_);
     miniaturas_->alElegir = [this](int i) { ir(i); };
+    miniaturas_->alReordenar = [this](int desde, int hasta) { moverDiapositivaA(desde, hasta); };
     entrada_->alTerminar = [this]() { terminarEdicion(); };
 
     auto cargar = [this](const std::string& ruta, std::string& err) {
@@ -512,7 +560,8 @@ void EditorPresenta::construirMenu() {
     menu_->add("Diapositiva/Duplicar", FL_COMMAND + FL_SHIFT + 'd', [](Fl_Widget*, void* v) { deMenu(v)->duplicar(); }, this);
     menu_->add("Diapositiva/Eliminar", 0, [](Fl_Widget*, void* v) { deMenu(v)->eliminarDiapositiva(); }, this, FL_MENU_DIVIDER);
     menu_->add("Diapositiva/Mover arriba", FL_COMMAND + FL_SHIFT + FL_Up, [](Fl_Widget*, void* v) { deMenu(v)->moverDiapositiva(-1); }, this);
-    menu_->add("Diapositiva/Mover abajo", FL_COMMAND + FL_SHIFT + FL_Down, [](Fl_Widget*, void* v) { deMenu(v)->moverDiapositiva(1); }, this);
+    menu_->add("Diapositiva/Mover abajo", FL_COMMAND + FL_SHIFT + FL_Down, [](Fl_Widget*, void* v) { deMenu(v)->moverDiapositiva(1); }, this, FL_MENU_DIVIDER);
+    menu_->add("Diapositiva/Color de fondo...", 0, [](Fl_Widget*, void* v) { deMenu(v)->colorDeFondo(); }, this);
 
     menu_->add("Insertar/Cuadro de texto", FL_COMMAND + FL_SHIFT + 't', [](Fl_Widget*, void* v) { deMenu(v)->insertarTexto(); }, this);
     menu_->add("Insertar/Imagen...", FL_COMMAND + FL_SHIFT + 'i', [](Fl_Widget*, void* v) { deMenu(v)->insertarImagen(); }, this);
@@ -521,7 +570,8 @@ void EditorPresenta::construirMenu() {
     menu_->add("Formato/Letra más chica", FL_COMMAND + '[', [](Fl_Widget*, void* v) { deMenu(v)->tamanoLetra(-1); }, this);
     menu_->add("Formato/Negrita", FL_COMMAND + 'b', [](Fl_Widget*, void* v) { deMenu(v)->alternar(&Caja::negrita); }, this);
     menu_->add("Formato/Viñetas", FL_COMMAND + 'l', [](Fl_Widget*, void* v) { deMenu(v)->alternar(&Caja::vinetas); }, this);
-    menu_->add("Formato/Centrar", FL_COMMAND + 'e', [](Fl_Widget*, void* v) { deMenu(v)->alternarCentro(); }, this);
+    menu_->add("Formato/Centrar", FL_COMMAND + 'e', [](Fl_Widget*, void* v) { deMenu(v)->alternarCentro(); }, this, FL_MENU_DIVIDER);
+    menu_->add("Formato/Color de letra...", 0, [](Fl_Widget*, void* v) { deMenu(v)->colorDeLetra(); }, this);
 
     menu_->add("Presentación/Desde el principio", FL_F + 5, [](Fl_Widget*, void* v) { deMenu(v)->presentar(true); }, this);
     menu_->add("Presentación/Desde esta diapositiva", FL_SHIFT + FL_F + 5, [](Fl_Widget*, void* v) { deMenu(v)->presentar(false); }, this);
@@ -541,6 +591,8 @@ void EditorPresenta::documentoNuevo() {
     deshacerActual_.clear();
     rehacerActual_.clear();
     actual_ = 0;
+    notas_->value(diapo().notas.c_str());
+    notasEnCurso_ = false;
     vista_->seleccion = -1;
     miniaturas_->actual = 0;
     miniaturas_->invalidar(-1);
@@ -551,6 +603,8 @@ void EditorPresenta::ir(int i) {
     terminarEdicion();
     i = std::max(0, std::min(i, static_cast<int>(p_.diapositivas.size()) - 1));
     actual_ = i;
+    if (diapo().notas != notas_->value()) notas_->value(diapo().notas.c_str());
+    notasEnCurso_ = false;
     vista_->seleccion = -1;
     miniaturas_->actual = i;
     miniaturas_->asegurarVisible(i);
@@ -564,6 +618,7 @@ void EditorPresenta::cambio() {
 }
 
 void EditorPresenta::guardarEstado() {
+    notasEnCurso_ = false;
     deshacer_.push_back(p_.diapositivas);
     deshacerActual_.push_back(actual_);
     if (deshacer_.size() > MAX_DESHACER) {
@@ -641,6 +696,69 @@ void EditorPresenta::moverDiapositiva(int delta) {
     miniaturas_->invalidar(-1);
     gestor_->marcarModificado();
     ir(destino);
+}
+
+void EditorPresenta::moverDiapositivaA(int desde, int hasta) {
+    int n = static_cast<int>(p_.diapositivas.size());
+    if (desde < 0 || desde >= n || hasta < 0 || hasta >= n || desde == hasta) return;
+    terminarEdicion();
+    guardarEstado();
+    Diapositiva d = std::move(p_.diapositivas[desde]);
+    p_.diapositivas.erase(p_.diapositivas.begin() + desde);
+    p_.diapositivas.insert(p_.diapositivas.begin() + hasta, std::move(d));
+    miniaturas_->invalidar(-1);
+    gestor_->marcarModificado();
+    ir(hasta);
+}
+
+namespace {
+// Abre el selector de color de FLTK con "inicial" (0xRRGGBB). Falso si se cancela.
+bool elegirColor(const char* titulo, long inicial, long& elegido) {
+    uchar r = static_cast<uchar>((inicial >> 16) & 0xff), g = static_cast<uchar>((inicial >> 8) & 0xff),
+          b = static_cast<uchar>(inicial & 0xff);
+    if (!fl_color_chooser(titulo, r, g, b, 1)) return false;
+    elegido = (static_cast<long>(r) << 16) | (static_cast<long>(g) << 8) | b;
+    return true;
+}
+}  // namespace
+
+void EditorPresenta::colorDeFondo() {
+    terminarEdicion();
+    long c;
+    if (!elegirColor("Color de fondo", diapo().fondo == Caja::SIN_COLOR ? 0xffffff : diapo().fondo, c)) return;
+    if (c == 0xffffff) c = Caja::SIN_COLOR;   // blanco: el de siempre
+    int r = p_.diapositivas.size() > 1 ? fl_choice("¿Usar este fondo en todas las diapositivas?", "Solo en esta", "En todas", nullptr) : 0;
+    guardarEstado();
+    if (r == 1) {
+        for (Diapositiva& d : p_.diapositivas) d.fondo = c;
+        miniaturas_->invalidar(-1);
+    } else diapo().fondo = c;
+    cambio();
+}
+
+void EditorPresenta::colorDeLetra() {
+    terminarEdicion();
+    int s = vista_->seleccion;
+    if (s < 0 || s >= static_cast<int>(diapo().cajas.size()) || diapo().cajas[s].tipo != Caja::TEXTO) {
+        fl_message("Elige primero un cuadro de texto.");
+        return;
+    }
+    long c;
+    long actual = diapo().cajas[s].color;
+    if (!elegirColor("Color de letra", actual == Caja::SIN_COLOR ? 0 : actual, c)) return;
+    guardarEstado();
+    diapo().cajas[s].color = c == 0 ? Caja::SIN_COLOR : c;   // negro: el de siempre
+    cambio();
+}
+
+void EditorPresenta::notasCambiaron() {
+    // lo escrito de corrido en las notas se deshace de una vez
+    if (!notasEnCurso_) {
+        guardarEstado();
+        notasEnCurso_ = true;
+    }
+    diapo().notas = notas_->value();
+    gestor_->marcarModificado();
 }
 
 // ---- cuadros ------------------------------------------------------------------------------------

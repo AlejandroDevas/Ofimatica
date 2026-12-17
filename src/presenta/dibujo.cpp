@@ -7,6 +7,10 @@
 #include <FL/Fl_PNG_Image.H>
 #include <FL/fl_draw.H>
 
+Fl_Color colorFl(long c) {
+    return fl_rgb_color(static_cast<uchar>((c >> 16) & 0xff), static_cast<uchar>((c >> 8) & 0xff), static_cast<uchar>(c & 0xff));
+}
+
 void Dibujante::ajustar(int X, int Y, int W, int H, int& x, int& y, int& w, int& h) {
     w = W;
     h = W * Presentacion::ALTO / Presentacion::ANCHO;
@@ -64,7 +68,7 @@ void Dibujante::dibujarTexto(const Caja& c, int X, int Y, int W, int H, double e
     int sangria = c.vinetas ? static_cast<int>(px * 1.1) : 0;
     int y = Y;
     fl_push_clip(X, Y, W, H);
-    fl_color(FL_BLACK);
+    fl_color(c.color == Caja::SIN_COLOR ? FL_BLACK : colorFl(c.color));
     size_t ini = 0;
     for (;;) {
         size_t fin = c.texto.find('\n', ini);
@@ -122,7 +126,7 @@ void Dibujante::dibujarImagen(const Caja& c, int X, int Y, int W, int H, bool ma
 }
 
 void Dibujante::dibujar(const Diapositiva& d, int X, int Y, int W, int H, bool marcos) {
-    fl_color(FL_WHITE);
+    fl_color(d.fondo == Caja::SIN_COLOR ? FL_WHITE : colorFl(d.fondo));
     fl_rectf(X, Y, W, H);
     double escala = static_cast<double>(W) / Presentacion::ANCHO;
     for (const Caja& c : d.cajas) {

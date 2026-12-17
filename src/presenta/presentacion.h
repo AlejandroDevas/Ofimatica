@@ -21,17 +21,22 @@ struct Caja {
     bool vinetas = false;     // cada parrafo con su viñeta
     Alineacion alineacion = IZQUIERDA;
     std::string imagen;       // nombre dentro de Presentacion::imagenes ("Pictures/img1.png")
+    long color = SIN_COLOR;   // de la letra, 0xRRGGBB (sin color: negro)
+
+    static constexpr long SIN_COLOR = -1;
 
     bool operator==(const Caja& o) const {
         return tipo == o.tipo && x == o.x && y == o.y && w == o.w && h == o.h && texto == o.texto &&
                tamano == o.tamano && negrita == o.negrita && vinetas == o.vinetas &&
-               alineacion == o.alineacion && imagen == o.imagen;
+               alineacion == o.alineacion && imagen == o.imagen && color == o.color;
     }
 };
 
 struct Diapositiva {
     std::vector<Caja> cajas;
-    bool operator==(const Diapositiva& o) const { return cajas == o.cajas; }
+    long fondo = Caja::SIN_COLOR;   // 0xRRGGBB (sin color: blanco)
+    std::string notas;              // notas del orador (no se muestran al presentar)
+    bool operator==(const Diapositiva& o) const { return cajas == o.cajas && fondo == o.fondo && notas == o.notas; }
 };
 
 class Presentacion {

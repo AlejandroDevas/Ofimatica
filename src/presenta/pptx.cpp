@@ -67,6 +67,19 @@ std::string resolver(const std::string& base, const std::string& destino) {
     return r;
 }
 
+// <a:solidFill><a:srgbClr val="1F4E79"/></a:solidFill> -> 0x1F4E79. Los colores
+// del tema (schemeClr) dependen de la paleta del patron: no se leen.
+long colorDe(const xml::Nodo* padre) {
+    const xml::Nodo* sf = padre ? padre->hijo("a:solidFill") : nullptr;
+    const xml::Nodo* c = sf ? sf->hijo("a:srgbClr") : nullptr;
+    if (!c) return Caja::SIN_COLOR;
+    std::string v = c->attr("val", "");
+    if (v.size() != 6) return Caja::SIN_COLOR;
+    char* fin = nullptr;
+    long r = std::strtol(v.c_str(), &fin, 16);
+    return fin && *fin == 0 ? r : Caja::SIN_COLOR;
+}
+
 // Un marcador del diseño o del patron: su posicion, su tipo y su letra por omision.
 struct Marcador { std::string tipo, idx; Rect r; int sz = 0; std::string algn; };
 
@@ -179,6 +192,7 @@ struct LectorPptx {
         std::string t;
         int tamanoPt = 0;
         bool negrita = false, centrado = false, primero = true, conVinetas = false, sinVinetas = false;
+        long color = Caja::SIN_COLOR;
         for (const xml::Nodo& par : cuerpo->hijos) {
             if (par.nombre != "a:p") continue;
             std::string linea;
@@ -193,6 +207,7 @@ struct LectorPptx {
                 if (const xml::Nodo* rPr = run.hijo("a:rPr")) {
                     if (!tamanoPt) tamanoPt = std::max(0, std::min(4000, std::atoi(rPr->attr("sz", "0").c_str()) / 100));
                     if (linea.empty() && t.empty() && rPr->attr("b", "0") == "1") negrita = true;
+                    if (color == Caja::SIN_COLOR) color = colorDe(rPr);
                 }
                 if (const xml::Nodo* at = run.hijo("a:t")) linea += at->textoTodo();
             }
@@ -221,6 +236,7 @@ struct LectorPptx {
         c.negrita = negrita || titulo;
         c.alineacion = centrado || tipoPh == "ctrTitle" ? Caja::CENTRO : Caja::IZQUIERDA;
         c.vinetas = conVinetas || (cuerpoPh && !sinVinetas);
+        c.color = color == 0 ? Caja::SIN_COLOR : color;   // negro explicito == el de siempre
         d.cajas.push_back(c);
     }
 
@@ -286,6 +302,31 @@ struct LectorPptx {
         }
     }
 
+    // Texto del cuadro de notas (el marcador "body") de una pagina de notas.
+    std::string notas(const std::string& parte) {
+        xml::Nodo raiz;
+        if (parte.empty() || !leerXml(parte, raiz)) return "";
+        const xml::Nodo* arbol = raiz.buscar("p:spTree");
+        if (!arbol) return "";
+        for (const xml::Nodo& sp : arbol->hijos) {
+            const xml::Nodo* ph = sp.nombre == "p:sp" ? sp.buscar("p:ph") : nullptr;
+            const xml::Nodo* cuerpo = sp.hijo("p:txBody");
+            if (!ph || !cuerpo || ph->attr("type", "body") != "body") continue;
+            std::string t;
+            for (const xml::Nodo& par : cuerpo->hijos) {
+                if (par.nombre != "a:p") continue;
+                std::string linea;
+                for (const xml::Nodo& run : par.hijos)
+                    if (const xml::Nodo* at = (run.nombre == "a:r" || run.nombre == "a:fld") ? run.hijo("a:t") : nullptr)
+                        linea += at->textoTodo();
+                t += (t.empty() ? "" : "\n") + linea;
+            }
+            while (!t.empty() && t.back() == '\n') t.pop_back();
+            return t;
+        }
+        return "";
+    }
+
     std::string relacionDeTipo(const std::string& parte, const char* sufijo) {
         xml::Nodo raiz;
         std::string rels = carpeta(parte) + "_rels/" + parte.substr(carpeta(parte).size()) + ".rels";
@@ -343,6 +384,8 @@ bool abrirPptx(const std::string& ruta, Presentacion& p, std::string& error, std
             const auto& mPatron = l.cacheMarcadores[patron];
             const EstilosPatron& ep = l.cacheEstilos[patron];
             Diapositiva d;
+            if (const xml::Nodo* bg = diapo.buscar("p:bgPr")) d.fondo = colorDe(bg);
+            d.notas = l.notas(l.relacionDeTipo(it->second, "/notesSlide"));
             if (const xml::Nodo* arbol = diapo.buscar("p:spTree")) l.arbol(*arbol, Transf(), relsDiapo, mDiseno, mPatron, ep, d, 0);
             nueva.diapositivas.push_back(d);
             if (nueva.diapositivas.size() >= 2000) break;

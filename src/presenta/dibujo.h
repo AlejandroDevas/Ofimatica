@@ -10,6 +10,9 @@
 // Dibuja diapositivas en el dispositivo actual (pantalla, imagen o PDF).
 // Guarda las imagenes ya decodificadas y sus copias escaladas: escalar una foto
 // en un C-60 tarda, asi que se hace una vez por tamano.
+// 0xRRGGBB -> color de FLTK
+Fl_Color colorFl(long c);
+
 class Dibujante {
 public:
     explicit Dibujante(const Presentacion* p) : p_(p) {}

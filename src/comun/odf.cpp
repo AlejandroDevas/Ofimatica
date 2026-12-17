@@ -119,4 +119,17 @@ std::string cm(double puntos) {
     return buf;
 }
 
+std::string color(long c) {
+    char b[8];
+    std::snprintf(b, sizeof b, "#%06lx", static_cast<unsigned long>(c) & 0xffffff);
+    return b;
+}
+
+long colorDe(const std::string& s) {
+    if (s.size() != 7 || s[0] != '#') return -1;
+    char* fin = nullptr;
+    long v = std::strtol(s.c_str() + 1, &fin, 16);
+    return (fin && *fin == 0) ? v : -1;
+}
+
 }  // namespace odf

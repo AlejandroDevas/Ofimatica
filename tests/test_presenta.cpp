@@ -145,3 +145,58 @@ PRUEBA("presenta: importar PPTX") {
     CHECK(!formatos::abrirPptx("/tmp/no_existe.pptx", p, error, aviso));
     archivo::borrar(ruta);
 }
+
+PRUEBA("presenta: fondo, color de letra y notas en ODP") {
+    Presentacion p;
+    p.diapositivas.push_back(Presentacion::dePlantilla(Presentacion::TITULO_Y_VINETAS));
+    p.diapositivas[0].fondo = 0x1f4e79;
+    p.diapositivas[0].cajas[0].texto = "Título blanco";
+    p.diapositivas[0].cajas[0].color = 0xffffff;
+    p.diapositivas[0].notas = "Saludar al público\n  y presentar el tema";
+    p.diapositivas[1].fondo = 0x1f4e79;   // mismo fondo: mismo estilo
+    p.diapositivas[1].cajas[0].texto = "Normal";
+    std::string ruta = "/tmp/prueba_colores.odp", error;
+    CHECK(formatos::guardarOdp(p, ruta, error));
+    Presentacion q;
+    CHECK(formatos::abrirOdp(ruta, q, error));
+    CHECK_EQ(q.diapositivas.size(), static_cast<size_t>(2));
+    if (q.diapositivas.size() == 2) {
+        CHECK_EQ(q.diapositivas[0].fondo, 0x1f4e79L);
+        CHECK_EQ(q.diapositivas[1].fondo, 0x1f4e79L);
+        CHECK_EQ(q.diapositivas[0].cajas[0].color, 0xffffffL);
+        CHECK_EQ(q.diapositivas[1].cajas[0].color, Caja::SIN_COLOR);
+        CHECK_EQ(q.diapositivas[0].notas, p.diapositivas[0].notas);
+        CHECK_EQ(q.diapositivas[1].notas, std::string());
+    }
+    archivo::borrar(ruta);
+}
+
+PRUEBA("presenta: fondo, color y notas de un PPTX") {
+    std::string pres = "<p:presentation><p:sldIdLst><p:sldId r:id=\"rId2\"/></p:sldIdLst></p:presentation>";
+    std::string rels = "<Relationships><Relationship Id=\"rId2\" Target=\"slides/slide1.xml\"/></Relationships>";
+    std::string s1 =
+        "<p:sld><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"102030\"/></a:solidFill></p:bgPr></p:bg><p:spTree>"
+        "<p:sp><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"6096000\" cy=\"1000000\"/></a:xfrm></p:spPr>"
+        "<p:txBody><a:p><a:r><a:rPr><a:solidFill><a:srgbClr val=\"FFC000\"/></a:solidFill></a:rPr><a:t>Hola</a:t></a:r></a:p></p:txBody></p:sp>"
+        "</p:spTree></p:cSld></p:sld>";
+    std::string s1r = "<Relationships><Relationship Id=\"rId3\" Type=\"http://x/relationships/notesSlide\" Target=\"../notesSlides/notesSlide1.xml\"/></Relationships>";
+    std::string notas =
+        "<p:notes><p:cSld><p:spTree>"
+        "<p:sp><p:nvSpPr><p:nvPr><p:ph type=\"sldImg\"/></p:nvPr></p:nvSpPr></p:sp>"
+        "<p:sp><p:nvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:txBody>"
+        "<a:p><a:r><a:t>Hablar despacio</a:t></a:r></a:p><a:p><a:r><a:t>Mostrar el gráfico</a:t></a:r></a:p></p:txBody></p:sp>"
+        "</p:spTree></p:cSld></p:notes>";
+    std::string datos = zip::crear({{"ppt/presentation.xml", pres, true}, {"ppt/_rels/presentation.xml.rels", rels, true},
+                                    {"ppt/slides/slide1.xml", s1, true}, {"ppt/slides/_rels/slide1.xml.rels", s1r, true},
+                                    {"ppt/notesSlides/notesSlide1.xml", notas, true}});
+    std::string ruta = "/tmp/prueba_notas.pptx", error, aviso;
+    CHECK(archivo::escribir(ruta, datos));
+    Presentacion p;
+    CHECK(formatos::abrirPptx(ruta, p, error, aviso));
+    if (p.diapositivas.size() == 1 && p.diapositivas[0].cajas.size() == 1) {
+        CHECK_EQ(p.diapositivas[0].fondo, 0x102030L);
+        CHECK_EQ(p.diapositivas[0].cajas[0].color, 0xffc000L);
+        CHECK_EQ(p.diapositivas[0].notas, std::string("Hablar despacio\nMostrar el gráfico"));
+    } else CHECK(false);
+    archivo::borrar(ruta);
+}

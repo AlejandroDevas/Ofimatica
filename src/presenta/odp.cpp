@@ -56,7 +56,8 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
     // estilos de parrafo: uno por combinacion de tamano, negrita y alineacion
     std::map<std::string, std::string> estilos;
     auto claveEstilo = [](const Caja& c) {
-        return std::to_string(c.tamano) + (c.negrita ? "b" : "") + (c.alineacion == Caja::CENTRO ? "c" : "");
+        return std::to_string(c.tamano) + (c.negrita ? "b" : "") + (c.alineacion == Caja::CENTRO ? "c" : "") +
+               (c.color == Caja::SIN_COLOR ? "" : "#" + std::to_string(c.color));
     };
     std::vector<const Caja*> modelos;
     for (const Diapositiva& d : p.diapositivas)
@@ -71,6 +72,17 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
     odf::espaciosDeNombres(w);
     w.abrir("office:automatic-styles");
     w.abrir("style:style").attr("style:name", "dp1").attr("style:family", "drawing-page").cerrar();
+    // un estilo de pagina por cada color de fondo
+    std::map<long, std::string> fondos;
+    for (const Diapositiva& d : p.diapositivas)
+        if (d.fondo != Caja::SIN_COLOR && !fondos.count(d.fondo)) {
+            std::string nombre = "dp" + std::to_string(fondos.size() + 2);
+            fondos[d.fondo] = nombre;
+            w.abrir("style:style").attr("style:name", nombre).attr("style:family", "drawing-page");
+            w.abrir("style:drawing-page-properties").attr("draw:fill", "solid").attr("draw:fill-color", odf::color(d.fondo))
+             .attr("presentation:background-visible", "true").cerrar();
+            w.cerrar();
+        }
     w.abrir("style:style").attr("style:name", "gr1").attr("style:family", "graphic");
     w.abrir("style:graphic-properties").attr("draw:stroke", "none").attr("draw:fill", "none")
      .attr("draw:textarea-vertical-align", "top").attr("draw:auto-grow-height", "false")
@@ -81,7 +93,9 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
         w.abrir("style:style").attr("style:name", estilos[claveEstilo(*c)]).attr("style:family", "paragraph");
         w.abrir("style:paragraph-properties").attr("fo:text-align", c->alineacion == Caja::CENTRO ? "center" : "start").cerrar();
         w.abrir("style:text-properties").attr("fo:font-size", pt(c->tamano * UNIDAD_PT))
-         .attr("fo:font-weight", c->negrita ? "bold" : "normal").cerrar();
+         .attr("fo:font-weight", c->negrita ? "bold" : "normal");
+        if (c->color != Caja::SIN_COLOR) w.attr("fo:color", odf::color(c->color));
+        w.cerrar();
         w.cerrar();
     }
     w.abrir("text:list-style").attr("style:name", "L1");
@@ -94,7 +108,8 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
     int n = 0;
     for (const Diapositiva& d : p.diapositivas) {
         n++;
-        w.abrir("draw:page").attr("draw:name", "page" + std::to_string(n)).attr("draw:style-name", "dp1")
+        w.abrir("draw:page").attr("draw:name", "page" + std::to_string(n))
+         .attr("draw:style-name", d.fondo == Caja::SIN_COLOR ? std::string("dp1") : fondos[d.fondo])
          .attr("draw:master-page-name", "Default");
         for (const Caja& c : d.cajas) {
             w.abrir("draw:frame").attr("draw:style-name", "gr1").attr("svg:x", medida(c.x)).attr("svg:y", medida(c.y))
@@ -120,6 +135,18 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
             }
             if (c.vinetas) w.cerrar();
             w.cerrar().cerrar();   // text-box, frame
+        }
+        if (!d.notas.empty()) {
+            w.abrir("presentation:notes");
+            w.abrir("draw:frame").attr("presentation:class", "notes").attr("svg:x", "2cm").attr("svg:y", "14cm")
+             .attr("svg:width", "17cm").attr("svg:height", "12cm");
+            w.abrir("draw:text-box");
+            for (const std::string& l : lineas(d.notas)) {
+                w.abrir("text:p");
+                textoConEspacios(w, l);
+                w.cerrar();
+            }
+            w.cerrar().cerrar().cerrar();   // text-box, frame, notes
         }
         w.cerrar();   // page
     }
@@ -149,7 +176,7 @@ bool guardarOdp(const Presentacion& p, const std::string& ruta, std::string& err
 
 namespace {
 
-struct EstiloTexto { double tamanoPt = 0; int negrita = -1; int centro = -1; };
+struct EstiloTexto { double tamanoPt = 0; int negrita = -1; int centro = -1; long color = Caja::SIN_COLOR, fondo = Caja::SIN_COLOR; };
 
 struct LectorOdp {
     std::map<std::string, EstiloTexto> estilos;
@@ -166,7 +193,10 @@ struct LectorOdp {
                 if (const std::string* fs = t->attr("fo:font-size"))
                     if (fs->find('%') == std::string::npos) e.tamanoPt = odf::aPuntos(*fs);
                 if (const std::string* fw = t->attr("fo:font-weight")) e.negrita = *fw == "bold" || std::atoi(fw->c_str()) >= 600;
+                if (const std::string* fc = t->attr("fo:color")) e.color = odf::colorDe(*fc);
             }
+            if (const xml::Nodo* dp = n.hijo("style:drawing-page-properties"))
+                if (dp->attr("draw:fill", "") == "solid") e.fondo = odf::colorDe(dp->attr("draw:fill-color", ""));
             if (const xml::Nodo* pp = n.hijo("style:paragraph-properties"))
                 if (const std::string* a = pp->attr("fo:text-align")) e.centro = *a == "center";
             estilos[n.attr("style:name", "")] = e;
@@ -184,6 +214,7 @@ struct LectorOdp {
             }
             if (it->second.negrita >= 0) c.negrita = it->second.negrita;
             if (it->second.centro >= 0) c.alineacion = it->second.centro ? Caja::CENTRO : Caja::IZQUIERDA;
+            if (it->second.color != Caja::SIN_COLOR) c.color = it->second.color;
         };
         usar(p.attr("text:style-name", ""));
         for (const xml::Nodo& h : p.hijos) if (h.nombre == "text:span") usar(h.attr("text:style-name", ""));
@@ -241,7 +272,22 @@ bool abrirOdp(const std::string& ruta, Presentacion& p, std::string& error) {
     for (const xml::Nodo& pag : pres->hijos) {
         if (pag.nombre != "draw:page") continue;
         Diapositiva d;
+        auto ep = l.estilos.find(pag.attr("draw:style-name", ""));
+        if (ep != l.estilos.end()) d.fondo = ep->second.fondo;
         for (const xml::Nodo& f : pag.hijos) {
+            if (f.nombre == "presentation:notes") {
+                for (const xml::Nodo& nf : f.hijos) {
+                    if (nf.nombre != "draw:frame" || nf.attr("presentation:class", "") != "notes") continue;
+                    const xml::Nodo* tb = nf.hijo("draw:text-box");
+                    if (!tb) continue;
+                    Caja tmp;
+                    bool visto = false;
+                    std::vector<std::string> ps;
+                    l.parrafos(*tb, tmp, ps, visto, false);
+                    for (size_t i = 0; i < ps.size(); i++) d.notas += (i ? "\n" : "") + ps[i];
+                }
+                continue;
+            }
             if (f.nombre != "draw:frame") continue;
             Caja c;
             c.x = unidades(f.attr("svg:x", "0"), l.escala);

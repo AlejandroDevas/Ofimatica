@@ -21,6 +21,7 @@ public:
     Miniaturas(int x, int y, int w, int h, Presentacion* p, Dibujante* d);
     int actual = 0;
     std::function<void(int)> alElegir;
+    std::function<void(int, int)> alReordenar;   // arrastrar la miniatura "desde" al lugar "hasta"
     void invalidar(int i);          // -1: todas
     void asegurarVisible(int i);
     void desplazar(int v);
@@ -33,7 +34,9 @@ private:
     Dibujante* dib_;
     std::vector<std::unique_ptr<Fl_RGB_Image>> cache_;
     int desplazamiento_ = 0;
+    int arrastrada_ = -1, destino_ = -1;   // arrastre de una miniatura: cual y donde caeria
     int altoItem() const;
+    int indiceEn(int ey) const;
     void actualizarBarra();
 };
 
@@ -88,6 +91,8 @@ private:
     Miniaturas* miniaturas_;
     VistaDiapo* vista_;
     EntradaCaja* entrada_;
+    Fl_Multiline_Input* notas_;
+    bool notasEnCurso_ = false;               // ya se guardo el estado para deshacer lo que se escribe
     Presentacion p_;
     Dibujante dib_;
     std::unique_ptr<GestorArchivo> gestor_;
@@ -109,6 +114,10 @@ private:
     void duplicar();
     void eliminarDiapositiva();
     void moverDiapositiva(int delta);
+    void moverDiapositivaA(int desde, int hasta);
+    void colorDeFondo();
+    void colorDeLetra();
+    void notasCambiaron();
     void insertarTexto();
     void insertarImagen();
     void eliminarCuadro();

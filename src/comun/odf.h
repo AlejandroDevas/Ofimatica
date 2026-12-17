@@ -29,6 +29,9 @@ bool abrir(const std::string& ruta, const char* mime, zip::Lector& paquete,
 // "2.5cm", "12pt", "1in", "10mm", "0.5pc" -> puntos (1/72 de pulgada). Sin unidad: puntos.
 double aPuntos(const std::string& medida);
 std::string cm(double puntos);   // puntos -> "1.234cm"
+// "#RRGGBB" <-> 0xRRGGBB; lo que no sea un color ("transparent", vacio) da -1
+std::string color(long c);
+long colorDe(const std::string& s);
 
 }  // namespace odf
 

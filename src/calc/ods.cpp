@@ -47,19 +47,8 @@ double serialDeIso(const std::string& s) {
 
 double anchoPxDe(const std::string& medida) { return odf::aPuntos(medida) / 0.75; }   // 96 ppp
 
-// "#RRGGBB" <-> 0xRRGGBB ("transparent" o cualquier otra cosa: sin color)
-std::string colorOdf(long c) {
-    char b[8];
-    std::snprintf(b, sizeof b, "#%06lx", static_cast<unsigned long>(c) & 0xffffff);
-    return b;
-}
-
-long colorDeOdf(const std::string& s) {
-    if (s.size() != 7 || s[0] != '#') return Formato::SIN_COLOR;
-    char* fin = nullptr;
-    long v = std::strtol(s.c_str() + 1, &fin, 16);
-    return (fin && *fin == 0) ? v : Formato::SIN_COLOR;
-}
+std::string colorOdf(long c) { return odf::color(c); }
+long colorDeOdf(const std::string& s) { return odf::colorDe(s); }   // -1 == Formato::SIN_COLOR
 
 // ---- escritura ----------------------------------------------------------------------
 

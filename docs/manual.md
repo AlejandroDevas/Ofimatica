@@ -127,7 +127,12 @@ usa ODS (o CSV): Excel abre ODS sin problema.
 - Haz clic en un cuadro para elegirlo. Arrástralo para moverlo, o usa las flechas (con
   Shift el paso es más largo). Se agranda o achica desde el cuadradito de su
   esquina. Doble clic o Enter para escribir en él; Esc para terminar.
-- **Formato**: letra más grande o más chica (Ctrl+] y Ctrl+[), negrita, viñetas, centrar.
+- **Formato**: letra más grande o más chica (Ctrl+] y Ctrl+[), negrita, viñetas,
+  centrar y **Color de letra**. **Diapositiva → Color de fondo** pinta esta
+  diapositiva o todas.
+- **Reordenar**: arrastra una miniatura a otro lugar de la lista.
+- **Notas del orador**: el cuadro de abajo. Se guardan con la presentación y no
+  se ven al presentar.
 - **Insertar → Imagen** (Ctrl+Shift+I): PNG, JPEG, GIF o BMP. Las fotos grandes se
   reducen a 1366×768 al insertarlas. Así la presentación no ocupa cientos de MB
   y se mueve rápido. Las fotos se guardan en JPEG; las capturas de pantalla y las
