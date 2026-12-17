@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Mi Hoja de Cálculo
+GenericName=Hoja de cálculo
+Comment=Cuentas, listas y presupuestos
+Exec=mi_ofimatica_calc %f
+Icon=mi-ofimatica-calc
+Terminal=false
+Categories=Office;Spreadsheet;
+MimeType=application/vnd.oasis.opendocument.spreadsheet;text/csv;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;
+Keywords=hoja;cálculo;tabla;ods;xlsx;csv;
+StartupNotify=true

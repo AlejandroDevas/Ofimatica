@@ -132,11 +132,11 @@ Funciones:
 - [x] Guardar y abrir **ODP** (subconjunto) y exportar a PDF.
 
 ### Fase 4: Integración y distribución (2–3 semanas)
-- [ ] Lanzador `mi_ofimatica` con pantalla de inicio (Nuevo documento / hoja / presentación, y recientes).
-- [ ] Estilo visual común: tema FLTK `gtk+` o `gleam`, iconos y atajos coherentes entre módulos.
-- [ ] Archivos `.desktop`, tipos MIME e iconos para abrir los archivos con doble clic en PCManFM-Qt.
-- [ ] Empaquetado: un `PKGBUILD` para Arch y, para otras distros, un binario con FLTK estático compilado en una distro con glibc más vieja (Debian estable).
-- [ ] Manual corto de usuario.
+- [x] Lanzador `mi_ofimatica` con pantalla de inicio (Nuevo documento / hoja / presentación, y recientes).
+- [x] Estilo visual común: tema FLTK `gtk+` o `gleam`, iconos y atajos coherentes entre módulos.
+- [x] Archivos `.desktop`, tipos MIME e iconos para abrir los archivos con doble clic en PCManFM-Qt.
+- [x] Empaquetado: un `PKGBUILD` para Arch y, para otras distros, un binario con FLTK estático compilado en una distro con glibc más vieja (Debian estable).
+- [x] Manual corto de usuario.
 
 ### Fase 5: Extras opcionales (según demanda)
 - [x] Importar DOCX (hecho en la Fase 1b). Importar XLSX: pendiente.

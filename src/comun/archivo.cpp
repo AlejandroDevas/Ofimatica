@@ -53,6 +53,16 @@ bool crearDirectorios(const std::string& ruta) {
     return true;
 }
 
+std::string absoluta(const std::string& ruta) {
+    if (ruta.empty() || ruta[0] == '/') return ruta;
+    char buf[4096];
+    if (!getcwd(buf, sizeof buf)) return ruta;
+    std::string r = ruta;
+    while (r.compare(0, 2, "./") == 0) r = r.substr(2);
+    std::string dir = buf;
+    return (dir == "/" ? "" : dir) + "/" + r;
+}
+
 std::string nombre(const std::string& ruta) {
     size_t p = ruta.find_last_of('/');
     return p == std::string::npos ? ruta : ruta.substr(p + 1);

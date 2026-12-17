@@ -107,7 +107,10 @@ void GestorArchivo::abrir() {
     abrirRuta(fc.value());   // copia el texto: value() apunta a un buffer interno
 }
 
-bool GestorArchivo::abrirRuta(const std::string& ruta) {
+bool GestorArchivo::abrirRuta(const std::string& rutaDada) {
+    // ruta absoluta: la de la linea de comandos puede ser relativa, y la lista de
+    // recientes se usa desde otros programas y otras carpetas
+    std::string ruta = archivo::absoluta(rutaDada);
     int f = formatoPorExtension(ruta, false);
     if (f < 0) {
         fl_alert("Este programa no sabe abrir archivos .%s:\n%s", archivo::extension(ruta).c_str(), ruta.c_str());
@@ -209,7 +212,8 @@ std::string GestorArchivo::filtro(bool paraGuardar) const {
     return "Todos los compatibles (*.{" + todos + "})" + partes + "\tTodos los archivos (*)";
 }
 
-bool GestorArchivo::escribirEn(const std::string& ruta, int formato) {
+bool GestorArchivo::escribirEn(const std::string& rutaDada, int formato) {
+    std::string ruta = archivo::absoluta(rutaDada);
     std::string error;
     fl_cursor(FL_CURSOR_WAIT);
     Fl::flush();

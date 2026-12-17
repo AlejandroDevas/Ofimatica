@@ -5,6 +5,7 @@
 #include "editor.h"
 #include "formatos_texto.h"
 #include "impresion.h"
+#include "estilo.h"
 #include "medicion.h"
 
 // Uso:
@@ -30,6 +31,7 @@ static int convertirAPdf(const char* entrada, const char* salida) {
 
 int main(int argc, char** argv) {
     if (argc == 4 && std::strcmp(argv[1], "--pdf") == 0) return convertirAPdf(argv[2], argv[3]);
+    estilo_visual::aplicar(estilo_visual::TEXTO);
     Editor editor(800, 560, "Mi Texto");
     editor.mostrar(argc, argv);
     if (!editor.ofrecerRecuperacion() && argc > 1) editor.abrir(argv[argc - 1]);

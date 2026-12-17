@@ -1,0 +1,29 @@
+# Paquete para Arch Linux.
+#   cd packaging && makepkg -si
+# Usa el codigo de la carpeta del proyecto (no descarga nada).
+pkgname=mi-ofimatica
+pkgver=0.5.0
+pkgrel=1
+pkgdesc="Suite de oficina ligera para computadoras viejas: texto, hoja de cálculo y presentaciones"
+arch=('x86_64')
+license=('custom')
+depends=('fltk' 'zlib')
+optdepends=('hunspell: corrector ortográfico'
+            'hunspell-es_any: diccionario de español')
+makedepends=('git')
+
+build() {
+  cd "$startdir/.."
+  make clean
+  make
+}
+
+check() {
+  cd "$startdir/.."
+  make test
+}
+
+package() {
+  cd "$startdir/.."
+  make install DESTDIR="$pkgdir" PREFIX=/usr
+}

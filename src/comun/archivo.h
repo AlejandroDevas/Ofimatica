@@ -16,6 +16,7 @@ bool existe(const std::string& ruta);
 bool borrar(const std::string& ruta);
 bool crearDirectorios(const std::string& ruta);   // como mkdir -p
 
+std::string absoluta(const std::string& ruta);    // "datos/a.ods" -> "/home/yo/datos/a.ods"
 std::string nombre(const std::string& ruta);       // "/a/b/c.odt" -> "c.odt"
 std::string directorio(const std::string& ruta);   // "/a/b/c.odt" -> "/a/b"
 std::string extension(const std::string& ruta);    // "/a/b/c.ODT" -> "odt" (minusculas)

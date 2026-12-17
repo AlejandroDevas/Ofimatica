@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mi Ofimática
+GenericName=Suite de oficina
+Comment=Documentos, hojas de cálculo y presentaciones para computadoras viejas
+Exec=mi_ofimatica %f
+Icon=mi-ofimatica
+Terminal=false
+Categories=Office;
+Keywords=oficina;documento;hoja;presentación;
+StartupNotify=true

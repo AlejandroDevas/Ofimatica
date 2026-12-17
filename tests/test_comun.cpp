@@ -55,3 +55,10 @@ PRUEBA("config: valores y recientes") {
     c.quitarReciente("/f5");
     CHECK_EQ(c.recientes()[0], std::string("/f11"));
 }
+
+PRUEBA("archivo: ruta absoluta") {
+    CHECK_EQ(archivo::absoluta("/a/b.odt"), std::string("/a/b.odt"));
+    std::string r = archivo::absoluta("./datos/x.ods");
+    CHECK(r[0] == '/');
+    CHECK(r.size() > 12 && r.compare(r.size() - 12, 12, "/datos/x.ods") == 0);
+}

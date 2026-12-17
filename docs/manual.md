@@ -1,0 +1,120 @@
+# Mi Ofimática: manual de uso
+
+Mi Ofimática es un conjunto de programas de oficina pensado para computadoras
+viejas (2 GB de RAM, procesadores de dos núcleos de hace diez años). Cada
+programa abre en menos de un segundo y usa unos 20 MB de memoria.
+
+| Programa | Para qué sirve | Guarda en |
+|---|---|---|
+| **Mi Ofimática** (`mi_ofimatica`) | Pantalla de inicio: elegir qué crear o abrir un archivo reciente | — |
+| **Mi Texto** (`mi_ofimatica_texto`) | Cartas, tareas, informes | ODT; también Markdown y texto. Abre DOCX |
+| **Mi Hoja de Cálculo** (`mi_ofimatica_calc`) | Cuentas, listas, presupuestos | ODS; también CSV. Abre XLSX |
+| **Mis Presentaciones** (`mi_ofimatica_presenta`) | Diapositivas para exponer | ODP; exporta a PDF |
+
+ODT, ODS y ODP son los formatos de LibreOffice. Los archivos se pueden abrir
+en LibreOffice, en Microsoft Office y en Google Docs.
+
+## Común a todos
+
+- **Archivo → Nuevo / Abrir / Guardar / Guardar como** (Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S).
+  En *Guardar como*, la extensión decide el formato. Si el formato pierde algo
+  (por ejemplo, CSV guarda solo la hoja actual), el programa avisa antes.
+- **Archivo → Recientes**: los últimos 10 archivos.
+- **Autoguardado**: cada minuto se guarda una copia aparte. Si el programa se
+  cierra mal (se cortó la luz, se colgó), la próxima vez ofrece recuperarla.
+- **Exportar a PDF** e **Imprimir** (Ctrl+P) en el menú Archivo.
+- **Deshacer / Rehacer**: Ctrl+Z / Ctrl+Y.
+- Desde la terminal, cada programa abre el archivo que se le pase:
+  `mi_ofimatica_calc cuentas.ods`. Con `--pdf entrada salida.pdf` convierte
+  sin abrir ventana.
+
+## Mi Texto
+
+- **Formato**: Ctrl+B negrita, Ctrl+I cursiva, Ctrl+U subrayado. Los botones de
+  la barra hacen lo mismo. Si no hay nada seleccionado, el formato se aplica a lo
+  que se escriba a continuación.
+- **Títulos**: Alt+1, Alt+2, Alt+3. Con Alt+0 se vuelve a párrafo normal.
+- **Listas con viñetas**: Ctrl+L.
+- **Buscar** (Ctrl+F, siguiente con F3), **reemplazar** (Ctrl+H) e **ir a la línea** (Ctrl+G).
+- **Ver**: tipo y tamaño de letra, zoom (Ctrl + rueda del ratón), ajuste de
+  línea, números de línea y barra de estado con el conteo de palabras.
+- **Herramientas → Revisar ortografía** (F7). Subraya en rojo las palabras
+  desconocidas. Requiere Hunspell y un diccionario de español; en Arch se
+  instalan con `sudo pacman -S hunspell hunspell-es_any`.
+
+## Mi Hoja de Cálculo
+
+### Escribir
+Escribe en una celda y confirma con Enter (baja) o Tab (avanza). Con Esc se
+cancela. F2 o doble clic editan lo que ya hay. Para que un número quede como
+texto, empieza con apóstrofo: `'0012`.
+
+Se aceptan `50%`, `$1,200` y, en países con coma decimal, `3,5` y `1.234,5`.
+
+### Fórmulas
+Empiezan con `=`: `=B2*C2`, `=SUMA(D2:D10)`, `=SI(A1>10;"alto";"bajo")`.
+Si la región usa coma decimal (España, Argentina, Colombia...), los argumentos
+se separan con `;`.
+
+- Referencias: `A1`, `$A$1` (fija al copiar), rangos `A1:C10` y otras hojas: `Hoja2!A1`, `'Mis datos'!B3`.
+- Operadores: `+ - * / ^ &` (une textos), `%`, y comparaciones `= <> < > <= >=`.
+- Funciones (en español o en inglés): SUMA, PROMEDIO, MAX, MIN, CONTAR,
+  CONTARA, SI, Y, O, NO, REDONDEAR, ABS, ENTERO, RAIZ, PI, HOY, CONCATENAR,
+  LARGO, MAYUSC, MINUSC, SUMAR.SI, CONTAR.SI.
+- Errores: `#DIV/0!` (división por cero), `#REF!` (celda u hoja que no
+  existe), `#NOMBRE?` (función desconocida), `#VALOR!` (texto donde va un
+  número), `#CICLO!` (la fórmula se usa a sí misma). Si la fórmula está mal
+  escrita, la barra de estado dice qué falta.
+
+### Rangos, copiar y rellenar
+- Seleccionar: Shift + flechas, arrastrar con el ratón, o clic en la letra de la
+  columna o el número de la fila. La barra de estado muestra cuenta, suma y
+  promedio del rango.
+- Copiar y pegar (Ctrl+C / Ctrl+V): dentro de la hoja se copian las fórmulas
+  (ajustando las referencias) y el formato. Desde o hacia otros programas viaja
+  como tabla de texto.
+- **Rellenar**: arrastra el cuadradito de la esquina del rango. Con `1` y `2` sigue
+  `3, 4, 5...`; con fórmulas las va ajustando; con texto lo repite.
+  Ctrl+D copia la primera fila hacia abajo y Ctrl+R hacia la derecha.
+
+### Formato, hojas y datos
+- **Formato → Celdas** (Ctrl+1): número con decimales, porcentaje, moneda,
+  fecha, texto; alineación y negrita. Atajos: Ctrl+B negrita, Ctrl+Shift+4 moneda, Ctrl+Shift+5 porcentaje.
+- Ancho de columna: arrastra el borde de la letra de la columna, o **Formato → Ancho de columna**.
+- **Hojas**: las pestañas de abajo. El botón **+** agrega una hoja y el doble clic la
+  renombra. Ctrl+RePág y Ctrl+AvPág pasan de una hoja a otra.
+- **Datos → Ordenar**: ordena el rango elegido por la columna de la celda activa. Si no
+  hay rango, ordena toda la tabla. Si la primera fila tiene títulos, se respeta.
+
+## Mis Presentaciones
+
+- **Diapositiva → Nueva** (Ctrl+M): elige la plantilla (título; título y
+  viñetas; título e imagen; dos columnas; vacía). También Duplicar, Eliminar y
+  Mover arriba o abajo.
+- Haz clic en un cuadro para elegirlo. Arrástralo para moverlo, o usa las flechas (con
+  Shift el paso es más largo). Se agranda o achica desde el cuadradito de su
+  esquina. Doble clic o Enter para escribir en él; Esc para terminar.
+- **Formato**: letra más grande o más chica (Ctrl+] y Ctrl+[), negrita, viñetas, centrar.
+- **Insertar → Imagen** (Ctrl+Shift+I): PNG, JPEG, GIF o BMP. Las fotos grandes se
+  reducen a 1366×768 al insertarlas. Así la presentación no ocupa cientos de MB
+  y se mueve rápido.
+- **Presentación → Desde el principio** (F5) o desde la diapositiva actual
+  (Shift+F5). Para avanzar: flecha derecha, espacio, Enter o clic. Para
+  retroceder: flecha izquierda o clic derecho. Esc termina.
+
+## Límites conocidos
+
+- Mi Texto usa un solo alto de línea, así que los títulos se ven del mismo alto que el
+  texto en pantalla (en el PDF e impreso sí salen más grandes). No hay tablas ni
+  imágenes dentro del texto.
+- La hoja tiene 65 536 filas × 1 024 columnas. Un archivo más grande se abre
+  hasta ese límite y avisa de lo que se pierde.
+- De los archivos de Office y LibreOffice se conserva lo que estos programas
+  saben hacer. Lo demás (gráficos, comentarios, animaciones) se pierde al
+  guardar.
+
+## Instalar
+
+En Arch Linux: `cd packaging && makepkg -si`.
+En cualquier otra distribución, desde el código: `make && sudo make install`.
+Se necesitan FLTK 1.4 y zlib.

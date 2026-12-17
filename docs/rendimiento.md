@@ -102,3 +102,21 @@ Decisiones:
 - La ventana de presentación es modal. Sin eso, el editor recuperaba el foco y las flechas no llegaban.
 - FLTK no tiene codificador JPEG, así que las imágenes reducidas se guardan en
   PNG. Las que ya caben en 1366×768 se guardan tal cual, sin recomprimir.
+
+## Fase 4 (2026-12-16): lanzador, estilo e instalación
+
+| Programa | Arranque | RSS |
+|---|---|---|
+| mi_ofimatica (lanzador) | 166 ms | 19.9 MB |
+| mi_ofimatica_calc | 181 ms | 20.2 MB |
+| mi_ofimatica_presenta | 92 ms | 20.2 MB |
+| mi_ofimatica_texto | 93 ms | 21.4 MB |
+
+El tema `gleam` y el ícono de ventana dibujado por código no cambian ni el
+tiempo de arranque ni la memoria. El lanzador reemplaza su proceso por el del
+programa elegido (`execv`), así que no queda ocupando memoria.
+
+`make estatico` deja en `dist/estatico/` los cuatro programas con FLTK y
+libstdc++ incluidos (`ldd` ya no los lista). X11, cairo, pango y fontconfig
+siguen siendo del sistema. Para distros viejas hay que compilarlo en la más
+vieja que se quiera soportar, porque glibc solo es compatible hacia adelante.

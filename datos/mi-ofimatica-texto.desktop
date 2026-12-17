@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Mi Texto
+GenericName=Procesador de texto
+Comment=Escribir cartas, tareas e informes
+Exec=mi_ofimatica_texto %f
+Icon=mi-ofimatica-texto
+Terminal=false
+Categories=Office;WordProcessor;
+MimeType=application/vnd.oasis.opendocument.text;application/vnd.openxmlformats-officedocument.wordprocessingml.document;text/markdown;text/plain;
+Keywords=texto;documento;carta;odt;docx;
+StartupNotify=true

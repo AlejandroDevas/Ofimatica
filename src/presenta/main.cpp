@@ -4,6 +4,7 @@
 #include <FL/Fl_Shared_Image.H>
 #include "editor.h"
 #include "formatos_presenta.h"
+#include "estilo.h"
 #include "medicion.h"
 
 int main(int argc, char** argv) {
@@ -18,6 +19,7 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
+    estilo_visual::aplicar(estilo_visual::PRESENTA);
     EditorPresenta ed(1000, 600, "Mis Presentaciones");
     ed.mostrar();
     if (!ed.ofrecerRecuperacion() && argc > 1) ed.abrir(argv[argc - 1]);

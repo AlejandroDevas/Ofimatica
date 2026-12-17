@@ -3,6 +3,10 @@
 #   make            compila todos los programas
 #   make test       compila y corre las pruebas (no necesitan pantalla)
 #   make OPT=-Os    compila optimizando tamano en vez de velocidad
+#   make install    instala en $(PREFIX) (por defecto /usr/local; respeta DESTDIR)
+#   make uninstall  quita lo instalado
+#   make dist       empaqueta el codigo fuente en dist/
+#   make estatico   programas con FLTK y libstdc++ incluidos, para otras distros
 #
 # -march=x86-64 a proposito: el AMD C-60 no tiene SSE4.1 ni AVX, asi que
 # nunca usar -march=native en la maquina de desarrollo.
@@ -24,11 +28,13 @@ LIBCOMUN  = src/comun/libcomun.a
 TEXTO     = $(wildcard src/texto/*.cpp)
 CALC      = $(wildcard src/calc/*.cpp)
 PRESENTA  = $(wildcard src/presenta/*.cpp)
+LANZADOR  = $(wildcard src/lanzador/*.cpp)
 
 OBJ_COMUN = $(COMUN:.cpp=.o)
 OBJ_TEXTO = $(TEXTO:.cpp=.o)
 OBJ_CALC  = $(CALC:.cpp=.o)
 OBJ_PRESENTA = $(PRESENTA:.cpp=.o)
+OBJ_LANZADOR = $(LANZADOR:.cpp=.o)
 
 # Pruebas: un solo ejecutable con todas las pruebas. Solo enlazan los modelos
 # (codigo sin FLTK), por eso la lista de objetos de cada modulo es explicita.
@@ -37,15 +43,18 @@ OBJ_PRUEBAS = $(PRUEBAS:.cpp=.o)
 MODELOS     = src/calc/formula.o src/calc/libro.o src/calc/ods.o src/calc/xlsx.o src/texto/doc_texto.o src/texto/odt.o src/texto/markdown.o src/texto/docx.o \
               src/presenta/presentacion.o src/presenta/odp.o
 
-OBJETOS   = $(OBJ_COMUN) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(OBJ_PRUEBAS)
+OBJETOS   = $(OBJ_COMUN) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(OBJ_LANZADOR) $(OBJ_PRUEBAS)
 DEPS      = $(OBJETOS:.o=.d)
 
-PROGRAMAS = mi_ofimatica_texto mi_ofimatica_calc mi_ofimatica_presenta
+PROGRAMAS = mi_ofimatica mi_ofimatica_texto mi_ofimatica_calc mi_ofimatica_presenta
 
 all: $(PROGRAMAS)
 
 $(LIBCOMUN): $(OBJ_COMUN)
 	ar rcs $@ $^
+
+mi_ofimatica: $(OBJ_LANZADOR) $(LIBCOMUN)
+	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 mi_ofimatica_texto: $(OBJ_TEXTO) $(LIBCOMUN)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
@@ -69,9 +78,52 @@ test: tests/bin/pruebas
 
 clean:
 	rm -f $(OBJETOS) $(DEPS) $(LIBCOMUN) $(PROGRAMAS) tests/bin/pruebas
+	rm -rf dist/estatico
+
+# ---- instalacion y paquetes -------------------------------------------------
+
+VERSION ?= 0.5.0
+PREFIX  ?= /usr/local
+BINDIR   = $(DESTDIR)$(PREFIX)/bin
+APPDIR   = $(DESTDIR)$(PREFIX)/share/applications
+ICONDIR  = $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps
+DOCDIR   = $(DESTDIR)$(PREFIX)/share/doc/mi-ofimatica
+
+install: all
+	install -d $(BINDIR) $(APPDIR) $(ICONDIR) $(DOCDIR)
+	install -m 755 $(PROGRAMAS) $(BINDIR)/
+	install -m 644 datos/*.desktop $(APPDIR)/
+	install -m 644 datos/iconos/*.svg $(ICONDIR)/
+	install -m 644 docs/manual.md $(DOCDIR)/
+	@echo "Instalado en $(DESTDIR)$(PREFIX). Para que el menu y el administrador de"
+	@echo "archivos lo vean ya:  update-desktop-database $(PREFIX)/share/applications"
+
+uninstall:
+	rm -f $(addprefix $(BINDIR)/,$(PROGRAMAS))
+	rm -f $(APPDIR)/mi-ofimatica*.desktop $(ICONDIR)/mi-ofimatica*.svg
+	rm -rf $(DOCDIR)
+
+dist:
+	@mkdir -p dist
+	git archive --prefix=mi-ofimatica-$(VERSION)/ -o dist/mi-ofimatica-$(VERSION).tar.gz HEAD
+	@echo "dist/mi-ofimatica-$(VERSION).tar.gz (lo que esta commiteado)"
+
+# FLTK y la biblioteca de C++ van dentro del binario; X11, cairo, pango y
+# fontconfig siguen siendo del sistema (estan en cualquier escritorio). Para que
+# funcione en distros viejas, compilar en la mas vieja que se quiera soportar
+# (por ejemplo Debian estable): glibc solo es compatible hacia adelante.
+LIBS_ESTATICAS = $(shell fltk-config --use-images --ldstaticflags) -lz -ldl -static-libstdc++ -static-libgcc
+
+estatico: $(OBJ_LANZADOR) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(LIBCOMUN)
+	@mkdir -p dist/estatico
+	$(CXX) $(LDFLAGS) -o dist/estatico/mi_ofimatica $(OBJ_LANZADOR) $(LIBCOMUN) $(LIBS_ESTATICAS)
+	$(CXX) $(LDFLAGS) -o dist/estatico/mi_ofimatica_texto $(OBJ_TEXTO) $(LIBCOMUN) $(LIBS_ESTATICAS)
+	$(CXX) $(LDFLAGS) -o dist/estatico/mi_ofimatica_calc $(OBJ_CALC) $(LIBCOMUN) $(LIBS_ESTATICAS)
+	$(CXX) $(LDFLAGS) -o dist/estatico/mi_ofimatica_presenta $(OBJ_PRESENTA) $(LIBCOMUN) $(LIBS_ESTATICAS)
+	@ls -la dist/estatico
 
 # Con -MMD cada .o genera un .d que lista los .h de los que depende,
 # asi que al editar un encabezado se recompila lo que lo usa.
 -include $(DEPS)
 
-.PHONY: all clean test
+.PHONY: all clean test install uninstall dist estatico

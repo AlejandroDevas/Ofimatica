@@ -3,6 +3,7 @@
 #include <FL/Fl.H>
 #include "calculo.h"
 #include "impresion_calc.h"
+#include "estilo.h"
 #include "medicion.h"
 
 int main(int argc, char** argv) {
@@ -17,6 +18,7 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
+    estilo_visual::aplicar(estilo_visual::CALC);
     Calculo hoja(880, 560, "Mi Hoja de Cálculo");
     hoja.mostrar();
     if (!hoja.ofrecerRecuperacion() && argc > 1) hoja.abrir(argv[argc - 1]);
