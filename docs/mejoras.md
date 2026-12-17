@@ -45,7 +45,10 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
   Bajarlo más exige recompilar FLTK sin pango/cairo (pendiente de decidir).
 - [ ] 10. Presentaciones: colores y fondo por diapositiva, temas, notas del
   orador, reordenar miniaturas arrastrando, varios estilos en un mismo cuadro.
-- [ ] 11. Presentaciones: importar PPTX (solo lectura).
+- [x] 11. Presentaciones: importar PPTX (solo lectura): orden de diapositivas,
+  cuadros de texto con su posición (también heredada del diseño y del patrón),
+  tamaño, negrita, centrado y viñetas; grupos; imágenes PNG/JPEG (reducidas).
+  Tablas, gráficos y formas se omiten con un aviso.
 - [x] 12. Guardar las fotos reducidas en JPEG con libjpeg (hoy en PNG, que pesa de 3 a 5 veces más).
 - [ ] 13. Probar en la ASUS el pegado de calc a texto (con `xclip`).
 

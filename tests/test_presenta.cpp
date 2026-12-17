@@ -69,3 +69,79 @@ PRUEBA("presenta: ODP ida y vuelta") {
     CHECK(r.imagenes == p.imagenes);
     archivo::borrar(ruta);
 }
+
+PRUEBA("presenta: importar PPTX") {
+    // 4:3 (9 144 000 x 6 858 000 EMU): escala 900/6858000, centrada con 200 de margen a cada lado
+    std::string pres =
+        "<p:presentation xmlns:p=\"p\" xmlns:r=\"r\"><p:sldIdLst><p:sldId id=\"257\" r:id=\"rId3\"/><p:sldId id=\"256\" r:id=\"rId2\"/>"
+        "<p:sldId id=\"258\" r:id=\"rId9\"/></p:sldIdLst><p:sldSz cx=\"9144000\" cy=\"6858000\"/></p:presentation>";
+    std::string presRels =
+        "<Relationships><Relationship Id=\"rId2\" Type=\"x/slide\" Target=\"slides/slide1.xml\"/>"
+        "<Relationship Id=\"rId3\" Type=\"x/slide\" Target=\"slides/slide2.xml\"/></Relationships>";
+    // diapositiva 2 (va primera): titulo heredado del diseño, cuerpo con viñetas, un grupo con una imagen y una tabla
+    std::string s2 =
+        "<p:sld><p:cSld><p:spTree>"
+        "<p:sp><p:nvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/>"
+        "<p:txBody><a:p><a:r><a:rPr sz=\"4400\"/><a:t>Mi título</a:t></a:r></a:p></p:txBody></p:sp>"
+        "<p:sp><p:nvSpPr><p:nvPr><p:ph idx=\"1\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"457200\" y=\"1600200\"/><a:ext cx=\"8229600\" cy=\"4525963\"/></a:xfrm></p:spPr>"
+        "<p:txBody><a:p><a:r><a:t>uno</a:t></a:r></a:p><a:p><a:r><a:t>dos</a:t></a:r><a:br/><a:r><a:t>tres</a:t></a:r></a:p><a:p/></p:txBody></p:sp>"
+        "<p:sp><p:nvSpPr><p:nvPr><p:ph type=\"body\" idx=\"2\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:p/></p:txBody></p:sp>"
+        "<p:grpSp><p:grpSpPr><a:xfrm><a:off x=\"1000000\" y=\"1000000\"/><a:ext cx=\"2000000\" cy=\"2000000\"/>"
+        "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"1000000\" cy=\"1000000\"/></a:xfrm></p:grpSpPr>"
+        "<p:pic><p:blipFill><a:blip r:embed=\"rId5\"/></p:blipFill><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"500000\" cy=\"500000\"/></a:xfrm></p:spPr></p:pic>"
+        "<p:pic><p:blipFill><a:blip r:embed=\"rId6\"/></p:blipFill><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1\" cy=\"1\"/></a:xfrm></p:spPr></p:pic>"
+        "</p:grpSp>"
+        "<p:graphicFrame/>"
+        "<p:sp><p:nvSpPr><p:nvPr><p:ph type=\"sldNum\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:p><a:r><a:t>7</a:t></a:r></a:p></p:txBody></p:sp>"
+        "</p:spTree></p:cSld></p:sld>";
+    std::string s2Rels =
+        "<Relationships><Relationship Id=\"rId1\" Type=\"http://x/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout2.xml\"/>"
+        "<Relationship Id=\"rId5\" Type=\"x/image\" Target=\"../media/image1.png\"/>"
+        "<Relationship Id=\"rId6\" Type=\"x/image\" Target=\"../media/image2.emf\"/></Relationships>";
+    std::string layout =
+        "<p:sldLayout><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr>"
+        "<p:spPr><a:xfrm><a:off x=\"457200\" y=\"274638\"/><a:ext cx=\"8229600\" cy=\"1143000\"/></a:xfrm></p:spPr></p:sp></p:spTree></p:cSld></p:sldLayout>";
+    // diapositiva 1 (va segunda): un cuadro centrado en negrita sin ser marcador
+    std::string s1 =
+        "<p:sld><p:cSld><p:spTree><p:sp><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"9144000\" cy=\"6858000\"/></a:xfrm></p:spPr>"
+        "<p:txBody><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr b=\"1\" sz=\"1800\"/><a:t>Gracias</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>";
+    std::string png("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x10\0\0\0\x10", 24);
+    std::string datos = zip::crear({{"ppt/presentation.xml", pres, true}, {"ppt/_rels/presentation.xml.rels", presRels, true},
+                                    {"ppt/slides/slide1.xml", s1, true}, {"ppt/slides/slide2.xml", s2, true},
+                                    {"ppt/slides/_rels/slide2.xml.rels", s2Rels, true},
+                                    {"ppt/slideLayouts/slideLayout2.xml", layout, true},
+                                    {"ppt/media/image1.png", png, true}, {"ppt/media/image2.emf", "EMF", true}});
+    std::string ruta = "/tmp/prueba_ofimatica.pptx", error, aviso;
+    CHECK(archivo::escribir(ruta, datos));
+    Presentacion p;
+    CHECK(formatos::abrirPptx(ruta, p, error, aviso));
+    CHECK_EQ(p.diapositivas.size(), static_cast<size_t>(2));   // rId9 no existe: se salta
+    const auto& a = p.diapositivas[0].cajas;
+    CHECK_EQ(a.size(), static_cast<size_t>(3));                // titulo, cuerpo, imagen (sin el vacio ni el numero)
+    if (a.size() == 3) {
+        double e = 900.0 / 6858000;
+        CHECK_EQ(a[0].texto, std::string("Mi título"));
+        CHECK_EQ(a[0].y, static_cast<int>(274638 * e + 0.5));  // del diseño
+        CHECK_EQ(a[0].x, static_cast<int>(200 + 457200 * e + 0.5));
+        CHECK(a[0].negrita);
+        CHECK_EQ(a[0].tamano, static_cast<int>(44 * 12700 * e + 0.5));
+        CHECK_EQ(a[1].texto, std::string("uno\ndos\ntres"));
+        CHECK(a[1].vinetas);
+        CHECK_EQ(a[2].tipo, Caja::IMAGEN);
+        CHECK_EQ(a[2].x, static_cast<int>(200 + 1000000 * e + 0.5));   // dentro del grupo, escalado x2
+        CHECK_EQ(a[2].w, static_cast<int>(1000000 * e + 0.5));
+        CHECK_EQ(p.imagenes.size(), static_cast<size_t>(1));
+    }
+    const auto& b = p.diapositivas[1].cajas;
+    CHECK_EQ(b.size(), static_cast<size_t>(1));
+    if (!b.empty()) {
+        CHECK_EQ(b[0].alineacion, Caja::CENTRO);
+        CHECK(b[0].negrita);
+        CHECK(!b[0].vinetas);
+        CHECK_EQ(b[0].w, 1200);
+    }
+    CHECK(aviso.find("1 elementos") != std::string::npos);   // la tabla
+    CHECK(aviso.find("1 imágenes") != std::string::npos);    // el EMF
+    CHECK(!formatos::abrirPptx("/tmp/no_existe.pptx", p, error, aviso));
+    archivo::borrar(ruta);
+}

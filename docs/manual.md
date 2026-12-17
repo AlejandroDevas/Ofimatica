@@ -9,7 +9,7 @@ programa abre en menos de un segundo y usa unos 20 MB de memoria.
 | **Mi Ofimática** (`mi_ofimatica`) | Pantalla de inicio: elegir qué crear o abrir un archivo reciente | — |
 | **Mi Texto** (`mi_ofimatica_texto`) | Cartas, tareas, informes | ODT; también Markdown y texto. Abre DOCX |
 | **Mi Hoja de Cálculo** (`mi_ofimatica_calc`) | Cuentas, listas, presupuestos | ODS; también CSV. Abre XLSX |
-| **Mis Presentaciones** (`mi_ofimatica_presenta`) | Diapositivas para exponer | ODP; exporta a PDF |
+| **Mis Presentaciones** (`mi_ofimatica_presenta`) | Diapositivas para exponer | ODP; exporta a PDF. Abre PPTX |
 
 ODT, ODS y ODP son los formatos de LibreOffice. Los archivos se pueden abrir
 en LibreOffice, en Microsoft Office y en Google Docs.
@@ -132,6 +132,9 @@ usa ODS (o CSV): Excel abre ODS sin problema.
   reducen a 1366×768 al insertarlas. Así la presentación no ocupa cientos de MB
   y se mueve rápido. Las fotos se guardan en JPEG; las capturas de pantalla y las
   imágenes con transparencia, en PNG.
+- **Abrir PowerPoint (PPTX)**: se traen las diapositivas con sus textos, viñetas
+  e imágenes. Las tablas, los gráficos y las formas no se importan (el programa
+  avisa cuántos). Para guardar se usa ODP, que PowerPoint también abre.
 - **Presentación → Desde el principio** (F5) o desde la diapositiva actual
   (Shift+F5). Para avanzar: flecha derecha, espacio, Enter o clic. Para
   retroceder: flecha izquierda o clic derecho. Esc termina.

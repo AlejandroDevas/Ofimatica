@@ -10,6 +10,8 @@
 #include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_PDF_File_Surface.H>
 #include <FL/Fl_PNG_Image.H>
+#include <FL/Fl_JPEG_Image.H>
+#include <memory>
 #include <FL/Fl_Shared_Image.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
@@ -399,6 +401,47 @@ void paginasPdf(const Presentacion& p, Fl_Paged_Device& dev) {
 
 // ---- EditorPresenta -------------------------------------------------------------------------
 
+namespace {
+
+// Una imagen PNG o JPEG en memoria que pasa de 1366 x 768 se reduce, en el mismo
+// formato (asi su nombre, que lleva la extension, sigue valiendo). Para las que
+// vienen de otro programa (PPTX): al insertarlas ya se reducen.
+bool reducirEnMemoria(std::string& bytes, const std::string& ext) {
+    int w, h;
+    std::string err;
+    if (!imagen_info::dimensiones(bytes, w, h) || !imagen_info::aceptable(bytes, err)) return false;
+    if (w <= MAX_ANCHO_IMAGEN && h <= MAX_ALTO_IMAGEN) return false;
+    const unsigned char* d = reinterpret_cast<const unsigned char*>(bytes.data());
+    std::unique_ptr<Fl_RGB_Image> img;
+    if (ext == "png") img.reset(new Fl_PNG_Image(nullptr, d, static_cast<int>(bytes.size())));
+    else if (ext == "jpg") img.reset(new Fl_JPEG_Image(nullptr, d));
+    if (!img || img->fail() || img->w() <= 0) return false;
+    double f = std::min(static_cast<double>(MAX_ANCHO_IMAGEN) / w, static_cast<double>(MAX_ALTO_IMAGEN) / h);
+    Fl_RGB_Image::RGB_scaling(FL_RGB_SCALING_BILINEAR);
+    std::unique_ptr<Fl_Image> chica(img->copy(std::max(1, static_cast<int>(w * f)), std::max(1, static_cast<int>(h * f))));
+    Fl_RGB_Image* rgb = dynamic_cast<Fl_RGB_Image*>(chica.get());
+    if (!rgb) return false;
+    std::string nuevos;
+    if (ext == "jpg") {
+        const unsigned char* px = reinterpret_cast<const unsigned char*>(rgb->data()[0]);
+        if (!jpeg::codificar(px, rgb->w(), rgb->h(), rgb->d(), rgb->ld(), 85, nuevos)) return false;
+    } else {
+        std::string tmp = archivo::dirDatos() + "/imagen-" + std::to_string(getpid()) + ".png";
+        archivo::crearDirectorios(archivo::dirDatos());
+        if (fl_write_png(tmp.c_str(), rgb) == 0) archivo::leer(tmp, nuevos);
+        archivo::borrar(tmp);
+    }
+    if (nuevos.empty()) return false;
+    bytes.swap(nuevos);
+    return true;
+}
+
+}  // namespace
+
+void EditorPresenta::reducirImagenes(Presentacion& p) {
+    for (auto& kv : p.imagenes) reducirEnMemoria(kv.second, archivo::extension(kv.first));
+}
+
 EditorPresenta::EditorPresenta(int w, int h, const char* titulo) : dib_(&p_) {
     fl_register_images();
     window_ = new Fl_Double_Window(w, h);
@@ -431,7 +474,16 @@ EditorPresenta::EditorPresenta(int w, int h, const char* titulo) : dib_(&p_) {
         copia.limpiarImagenes();   // las que se borraron (y quedaron para deshacer) no se guardan
         return formatos::guardarOdp(copia, ruta, err);
     };
-    std::vector<FormatoArchivo> formatos = {{"Presentación ODF", "odp", cargar, guardar}};
+    auto cargarPptx = [this](const std::string& ruta, std::string& err) {
+        std::string aviso;
+        if (!formatos::abrirPptx(ruta, p_, err, aviso)) return false;
+        reducirImagenes(p_);
+        documentoNuevo();
+        err = aviso;   // GestorArchivo lo muestra al terminar de abrir
+        return true;
+    };
+    std::vector<FormatoArchivo> formatos = {{"Presentación ODF", "odp", cargar, guardar},
+                                            {"Presentación de PowerPoint", "pptx", cargarPptx, nullptr}};
     gestor_.reset(new GestorArchivo(window_, titulo, "presenta", formatos, [this]() {
         p_.vaciar();
         documentoNuevo();

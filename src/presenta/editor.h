@@ -77,6 +77,8 @@ public:
     bool ofrecerRecuperacion() { return gestor_->ofrecerRecuperacion(); }
 
     // Para --pdf en la linea de comandos.
+    // Reduce a 1366 x 768 las imagenes mas grandes (las de un PPTX vienen enteras).
+    static void reducirImagenes(Presentacion& p);
     static bool exportarPdfA(const Presentacion& p, const std::string& ruta, std::string& error);
 
 private:

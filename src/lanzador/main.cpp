@@ -37,7 +37,7 @@ std::string dirPropio() {
 const char* programaPara(const std::string& ruta) {
     std::string e = archivo::extension(ruta);
     if (e == "ods" || e == "ots" || e == "csv" || e == "xlsx") return "mi_ofimatica_calc";
-    if (e == "odp" || e == "otp") return "mi_ofimatica_presenta";
+    if (e == "odp" || e == "otp" || e == "pptx") return "mi_ofimatica_presenta";
     return "mi_ofimatica_texto";
 }
 
@@ -152,7 +152,7 @@ int main(int argc, char** argv) {
     Fl_Button abrir(20, 402, 150, 28, "Abrir archivo...");
     abrir.callback([](Fl_Widget*, void*) {
         std::string dir = Config::global().texto("general.ultimo_dir", "");
-        const char* r = fl_file_chooser("Abrir", "Documentos (*.{odt,docx,md,txt,ods,csv,xlsx,odp})\tTodos los archivos (*)", dir.c_str());
+        const char* r = fl_file_chooser("Abrir", "Documentos (*.{odt,docx,md,txt,ods,csv,xlsx,odp,pptx})\tTodos los archivos (*)", dir.c_str());
         if (r) ejecutar(programaPara(r), r);
     });
     Fl_Button salir(360, 402, 80, 28, "Salir");

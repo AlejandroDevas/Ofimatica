@@ -248,3 +248,24 @@ PRUEBA("jpeg: codificar fotos") {
     CHECK(!jpeg::codificar(rgb.data(), W, H, 2, 0, 85, c));
     std::cerr << "    [JPEG 640x480 calidad 85: " << a.size() / 1024 << " KB]\n";
 }
+
+PRUEBA("robustez: PPTX dañado") {
+    std::string pres = "<p:presentation><p:sldIdLst><p:sldId r:id=\"rId2\"/><p:sldId r:id=\"rId3\"/></p:sldIdLst>"
+                       "<p:sldSz cx=\"12192000\" cy=\"6858000\"/></p:presentation>";
+    std::string rels = "<Relationships><Relationship Id=\"rId2\" Target=\"slides/slide1.xml\"/>"
+                       "<Relationship Id=\"rId3\" Target=\"/ppt/slides/../slides/slide2.xml\"/></Relationships>";
+    std::string s1 = "<p:sld><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/>"
+                     "<p:txBody><a:p><a:r><a:rPr sz=\"4400\" b=\"1\"/><a:t>Hola</a:t></a:r></a:p></p:txBody></p:sp>"
+                     "<p:grpSp><p:grpSpPr><a:xfrm><a:off x=\"1\" y=\"1\"/><a:ext cx=\"10\" cy=\"10\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"5\"/></a:xfrm></p:grpSpPr>"
+                     "<p:pic><p:blipFill><a:blip r:embed=\"rId1\"/></p:blipFill><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"5\" cy=\"5\"/></a:xfrm></p:spPr></p:pic>"
+                     "</p:grpSp></p:spTree></p:cSld></p:sld>";
+    std::string s1r = "<Relationships><Relationship Id=\"rId1\" Target=\"../media/a.png\"/>"
+                      "<Relationship Id=\"rId9\" Type=\"x/slideLayout\" Target=\"../../../../../etc/passwd\"/></Relationships>";
+    std::string s2 = "<p:sld><p:cSld><p:spTree><p:sp><p:spPr><a:xfrm><a:off x=\"-99999999999\" y=\"1e300\"/><a:ext cx=\"1e308\" cy=\"5\"/></a:xfrm></p:spPr>"
+                     "<p:txBody><a:p><a:r><a:t>x</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>";
+    std::string png("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x10\0\0\0\x10", 24);
+    std::string pptx = zip::crear({{"ppt/presentation.xml", pres, true}, {"ppt/_rels/presentation.xml.rels", rels, true},
+                                   {"ppt/slides/slide1.xml", s1, true}, {"ppt/slides/_rels/slide1.xml.rels", s1r, true},
+                                   {"ppt/slides/slide2.xml", s2, true}, {"ppt/media/a.png", png, true}});
+    maltratar("pptx", pptx, [](const std::string& r, std::string& e) { Presentacion x; std::string a; return formatos::abrirPptx(r, x, e, a); });
+}
