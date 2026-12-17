@@ -16,8 +16,11 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
 
 ## Prioridad alta
 
-- [ ] 1. Probar los archivos en LibreOffice y en Office en las dos direcciones,
-  con archivos reales en `tests/datos/` y en las pruebas.
+- [x] 1. Probar los archivos con LibreOffice en las dos direcciones: en cada push,
+  la integración continua (`scripts/validar_libreoffice.sh`) pasa un ODT, un ODS
+  y un ODP nuestros por LibreOffice (ODF, DOCX/XLSX/PPTX y PDF) y los vuelve a
+  leer. Encontró dos errores, ya corregidos: títulos de DOCX leídos como listas
+  y notas del orador perdidas. Falta: probar con Microsoft Office de verdad.
 - [x] 2. Hoja: insertar y eliminar filas y columnas, moviendo las referencias.
 - [x] 3. Hoja: más funciones:
   - BUSCARV y SI.ERROR;
@@ -57,6 +60,7 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
 
 - [ ] 14. Texto: widget propio de párrafos (distinto alto de línea, tablas, imágenes).
 - [ ] 15. Portabilidad: `make estatico` en Debian estable o AppImage; íconos PNG de 48 y 64 px.
-- [ ] 16. Integración continua (`make test` en cada commit) cuando exista el repositorio remoto.
+- [x] 16. Integración continua en GitHub Actions (Arch): compila, `make test`,
+  `make asan` y la validación con LibreOffice en cada push.
 - [ ] 17. Accesibilidad: tamaño de letra de los menús y tema de alto contraste.
 - [ ] 18. Probar el corrector con Hunspell instalado (`hunspell hunspell-es_any`).

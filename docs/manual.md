@@ -12,7 +12,8 @@ programa abre en menos de un segundo y usa unos 20 MB de memoria.
 | **Mis Presentaciones** (`mi_ofimatica_presenta`) | Diapositivas para exponer | ODP; exporta a PDF. Abre PPTX |
 
 ODT, ODS y ODP son los formatos de LibreOffice. Los archivos se pueden abrir
-en LibreOffice, en Microsoft Office y en Google Docs.
+en LibreOffice, en Microsoft Office y en Google Docs. Cada cambio del programa
+se comprueba abriendo sus archivos con LibreOffice.
 
 ## Común a todos
 
