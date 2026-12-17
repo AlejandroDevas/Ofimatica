@@ -63,7 +63,7 @@ Editor::Editor(int w, int h, const char* titulo)
 
     // Formatos: el primero (ODT) es el nativo.
     auto errEscritura = "No se pudo escribir (¿disco lleno o sin permiso?).";
-    std::vector<Formato> formatos;
+    std::vector<FormatoArchivo> formatos;
     formatos.push_back({"Documento ODF", "odt",
         [this](const std::string& ruta, std::string& err) {
             DocTexto d;
@@ -91,7 +91,7 @@ Editor::Editor(int w, int h, const char* titulo)
             ponerDocumento(d);
             return true;
         }, nullptr});
-    Formato txt{"Texto plano", "txt",
+    FormatoArchivo txt{"Texto plano", "txt",
         [this](const std::string& ruta, std::string& err) {
             std::string datos;
             if (!archivo::leer(ruta, datos)) { err = "No se pudo leer el archivo."; return false; }
@@ -108,7 +108,7 @@ Editor::Editor(int w, int h, const char* titulo)
     formatos.push_back(txt);
     // Cualquier otra extension de texto se abre y guarda igual que .txt.
     for (const char* ext : {"csv", "log", "ini", "conf", "c", "cpp", "h", "py", "sh", "html", "xml", "json"}) {
-        Formato f = txt;
+        FormatoArchivo f = txt;
         f.descripcion = std::string("Texto .") + ext;
         f.ext = ext;
         formatos.push_back(f);

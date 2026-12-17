@@ -43,7 +43,7 @@ Calculo::Calculo(int w, int h, const char* titulo) : editando_(false) {
         std::string csv;
         if (!archivo::leer(ruta, csv)) { err = "No se pudo leer el archivo."; return false; }
         editando_ = false;
-        int perdidas = hoja_.deCsv(csv);
+        int perdidas = hoja_.deCsv(0, csv);
         tabla_->seleccionar(0, 0);
         actualizarBarra();
         tabla_->redraw();
@@ -53,10 +53,10 @@ Calculo::Calculo(int w, int h, const char* titulo) : editando_(false) {
         return true;
     };
     auto guardarCsv = [this](const std::string& ruta, std::string& err) {
-        if (!archivo::escribir(ruta, hoja_.aCsv())) { err = "No se pudo escribir (¿disco lleno o sin permiso?)."; return false; }
+        if (!archivo::escribir(ruta, hoja_.aCsv(0))) { err = "No se pudo escribir (¿disco lleno o sin permiso?)."; return false; }
         return true;
     };
-    std::vector<Formato> formatos = {{"Valores separados por comas", "csv", cargarCsv, guardarCsv}};
+    std::vector<FormatoArchivo> formatos = {{"Valores separados por comas", "csv", cargarCsv, guardarCsv}};
     gestor_.reset(new GestorArchivo(window_, titulo, "calc", formatos, [this]() {
         editando_ = false;
         hoja_.vaciar();
@@ -111,8 +111,8 @@ void Calculo::confirmarEdicion() {
     editando_ = false;
     int f = tabla_->filaSel(), c = tabla_->colSel();
     std::string nuevo = entrada_->value();
-    if (nuevo != hoja_.crudo(f, c)) {
-        hoja_.poner(f, c, nuevo);
+    if (nuevo != hoja_.crudo(0, f, c)) {
+        hoja_.poner(0, f, c, nuevo);
         tabla_->redraw();
     }
 }
@@ -125,8 +125,8 @@ void Calculo::cancelarEdicion() {
 
 void Calculo::borrarCelda() {
     int f = tabla_->filaSel(), c = tabla_->colSel();
-    if (hoja_.crudo(f, c).empty()) return;
-    hoja_.poner(f, c, "");
+    if (hoja_.crudo(0, f, c).empty()) return;
+    hoja_.poner(0, f, c, "");
     gestor_->marcarModificado();
     actualizarBarra();
     tabla_->redraw();
@@ -134,8 +134,8 @@ void Calculo::borrarCelda() {
 
 void Calculo::actualizarBarra() {
     int f = tabla_->filaSel(), c = tabla_->colSel();
-    etiquetaCelda_->copy_label(Hoja::nombreCelda(f, c).c_str());
-    entrada_->value(hoja_.crudo(f, c).c_str());
+    etiquetaCelda_->copy_label(Libro::nombreCelda(f, c).c_str());
+    entrada_->value(hoja_.crudo(0, f, c).c_str());
 }
 
 void Calculo::empezarEdicion(bool conservarTexto) {

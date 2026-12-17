@@ -47,3 +47,15 @@ una vez por palabra.
 Limitación conocida: `Fl_Text_Display` usa un único alto de línea para todo el
 texto, así que en pantalla los títulos son apenas más grandes (+6/+3/+1 pt) y se
 distinguen por color y negrita; en el PDF y en el ODT tienen su tamaño real.
+
+## Fase 2a (2026-12-16): motor de la hoja de cálculo
+
+Prueba `formula: rendimiento de una cadena de 10000 celdas` (A2=A1+1, ..., A10000,
+más una SUMA de toda la columna), corrida en la ASUS con el binario de pruebas:
+**91.7 ms para dos recálculos completos** (cambiar A1 recalcula las 10 000 celdas).
+Meta del plan: < 100 ms por recálculo. ✔
+
+Claves: almacenamiento disperso (`unordered_map` por hoja), fórmulas compiladas
+una sola vez a un árbol, grafo de dependencias (celda → fórmulas que la leen, más
+una lista de rangos) y cálculo diferido sin recursión (pila propia), así que una
+cadena larga no agota la pila.

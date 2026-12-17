@@ -8,7 +8,7 @@
 #include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Window.H>
 #include "gestor_archivo.h"
-#include "hoja.h"
+#include "libro.h"
 #include "vista_tabla.h"
 
 // Barra de formulas: Enter confirma y baja, Tab confirma y avanza, Esc cancela.
@@ -37,7 +37,7 @@ private:
     Fl_Box* etiquetaCelda_;
     EntradaFormula* entrada_;
     VistaTabla* tabla_;
-    Hoja hoja_;
+    Libro hoja_;
     std::unique_ptr<GestorArchivo> gestor_;
     bool editando_;   // hay texto escrito en la barra que todavia no se confirmo
 

@@ -8,10 +8,10 @@ const int ALTO_FILA = 22;
 const int ANCHO_COL = 90;
 }
 
-VistaTabla::VistaTabla(int x, int y, int w, int h, const Hoja* hoja)
+VistaTabla::VistaTabla(int x, int y, int w, int h, Libro* hoja)
     : Fl_Table(x, y, w, h), hoja_(hoja), fSel_(0), cSel_(0) {
-    rows(Hoja::FILAS);
-    cols(Hoja::COLUMNAS);
+    rows(Libro::FILAS);
+    cols(Libro::COLUMNAS);
     row_header(1);
     col_header(1);
     row_header_width(45);
@@ -23,8 +23,8 @@ VistaTabla::VistaTabla(int x, int y, int w, int h, const Hoja* hoja)
 }
 
 void VistaTabla::seleccionar(int fila, int col) {
-    fSel_ = std::max(0, std::min(fila, Hoja::FILAS - 1));
-    cSel_ = std::max(0, std::min(col, Hoja::COLUMNAS - 1));
+    fSel_ = std::max(0, std::min(fila, Libro::FILAS - 1));
+    cSel_ = std::max(0, std::min(col, Libro::COLUMNAS - 1));
     asegurarVisible();
     redraw();
 }
@@ -55,7 +55,7 @@ void VistaTabla::draw_cell(TableContext contexto, int R, int C, int X, int Y, in
     case CONTEXT_ROW_HEADER: {
         bool activa = (contexto == CONTEXT_COL_HEADER) ? (C == cSel_) : (R == fSel_);
         char etiqueta[16];
-        if (contexto == CONTEXT_COL_HEADER) std::snprintf(etiqueta, sizeof etiqueta, "%c", 'A' + C);
+        if (contexto == CONTEXT_COL_HEADER) std::snprintf(etiqueta, sizeof etiqueta, "%s", Formula::nombreColumna(C).c_str());
         else std::snprintf(etiqueta, sizeof etiqueta, "%d", R + 1);
         fl_push_clip(X, Y, W, H);
         fl_draw_box(FL_THIN_UP_BOX, X, Y, W, H, activa ? fl_color_average(FL_SELECTION_COLOR, FL_GRAY, 0.35f) : FL_GRAY);
@@ -68,8 +68,8 @@ void VistaTabla::draw_cell(TableContext contexto, int R, int C, int X, int Y, in
 
     case CONTEXT_CELL: {
         bool sel = (R == fSel_ && C == cSel_);
-        Valor v = hoja_->valor(R, C);
-        std::string texto = hoja_->mostrar(R, C);
+        Valor v = hoja_->valor(0, R, C);
+        std::string texto = hoja_->mostrar(0, R, C);
 
         fl_push_clip(X, Y, W, H);
         fl_color(sel ? fl_color_average(FL_WHITE, FL_SELECTION_COLOR, 0.85f) : FL_WHITE);
@@ -112,7 +112,7 @@ bool VistaTabla::teclado() {
         case FL_Page_Up:   f -= 10; break;
         case FL_Page_Down: f += 10; break;
         case FL_Home:      c = 0; break;
-        case FL_End:       c = Hoja::COLUMNAS - 1; break;
+        case FL_End:       c = Libro::COLUMNAS - 1; break;
         case FL_Tab:       c += (estado & FL_SHIFT) ? -1 : 1; break;
         case FL_Enter:
         case FL_KP_Enter:

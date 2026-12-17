@@ -3,13 +3,13 @@
 
 #include <functional>
 #include <FL/Fl_Table.H>
-#include "hoja.h"
+#include "libro.h"
 
 // Dibuja la hoja como cuadricula (encabezados A..Z y 1..200), lleva la celda
 // seleccionada y traduce teclado y raton en peticiones que atiende Calculo.
 class VistaTabla : public Fl_Table {
 public:
-    VistaTabla(int x, int y, int w, int h, const Hoja* hoja);
+    VistaTabla(int x, int y, int w, int h, Libro* libro);
 
     int filaSel() const { return fSel_; }
     int colSel() const { return cSel_; }
@@ -26,7 +26,7 @@ protected:
     void draw_cell(TableContext contexto, int R, int C, int X, int Y, int W, int H) override;
 
 private:
-    const Hoja* hoja_;
+    Libro* hoja_;
     int fSel_, cSel_;
 
     bool teclado();

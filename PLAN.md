@@ -110,18 +110,18 @@ Después, texto con formato:
 
 ### Fase 2: Hoja de cálculo seria (4–6 semanas)
 Rendimiento:
-- [ ] **Recálculo incremental**: un grafo de dependencias que recalcule solo las celdas que dependen de la editada.
-- [ ] Almacenamiento disperso (`unordered_map` o bloques), columnas AA… y una hoja de al menos 10 000 × 100. Usar un parser sin excepciones para errores comunes, porque las excepciones de C++ son lentas en Bobcat.
+- [x] **Recálculo incremental**: un grafo de dependencias que recalcule solo las celdas que dependen de la editada.
+- [x] Almacenamiento disperso (`unordered_map` o bloques), columnas AA… y una hoja de al menos 10 000 × 100. Usar un parser sin excepciones para errores comunes, porque las excepciones de C++ son lentas en Bobcat.
 
 Funciones:
-- [ ] Operadores `^ & = <> < > <= >=`; funciones SI/IF, Y, O, CONTAR, CONTARA, REDONDEAR, ABS, HOY y CONCATENAR.
+- [x] Operadores `^ & = <> < > <= >=`; funciones SI/IF, Y, O, CONTAR, CONTARA, REDONDEAR, ABS, HOY y CONCATENAR.
 - [ ] Referencias absolutas y relativas (`$A$1`), copiar/pegar y rellenar arrastrando que ajuste las referencias.
 - [ ] Deshacer y rehacer, y seleccionar rangos con Shift + flechas o arrastrando el ratón.
 - [ ] Formato de celda (decimales, %, moneda, alineación, negrita) y ancho de columna persistente.
-- [ ] Configuración regional: coma decimal y `;` como separador de argumentos y de CSV.
+- [x] Configuración regional: coma decimal y `;` como separador de argumentos y de CSV.
 - [ ] Varias hojas (pestañas) y ordenar por columna.
 - [ ] Guardar y abrir **ODS**; CSV sigue disponible.
-- [ ] Prueba de rendimiento: 10 000 filas con fórmulas en cadena deben recalcular en menos de 100 ms en la ASUS.
+- [x] Prueba de rendimiento: 10 000 filas con fórmulas en cadena deben recalcular en menos de 100 ms en la ASUS.
 
 ### Fase 3: Presentaciones (4–5 semanas)
 - [ ] Modelo `Presentacion`: lista de diapositivas, cada una con cuadros de texto e imágenes.

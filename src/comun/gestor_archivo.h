@@ -10,7 +10,7 @@
 
 // Un formato de archivo que entiende un modulo. El modulo hace la lectura y la
 // escritura; GestorArchivo decide cual usar segun la extension.
-struct Formato {
+struct FormatoArchivo {
     using Funcion = std::function<bool(const std::string& ruta, std::string& error)>;
     std::string descripcion;   // "Documento ODF"
     std::string ext;           // "odt" (sin punto, en minusculas)
@@ -30,7 +30,7 @@ public:
     // idModulo: "texto", "calc"... (nombre de los archivos de recuperacion)
     // limpiar: dejar el modulo con un documento vacio.
     GestorArchivo(Fl_Window* ventana, const std::string& tituloBase, const std::string& idModulo,
-                  std::vector<Formato> formatos, std::function<void()> limpiar);
+                  std::vector<FormatoArchivo> formatos, std::function<void()> limpiar);
     ~GestorArchivo();
 
     // Agrega Archivo/Nuevo, Abrir, Recientes, Guardar y Guardar como.
@@ -67,7 +67,7 @@ private:
     std::string tituloBase_;
     std::string tituloVentana_;  // FLTK guarda el puntero: debe vivir mientras exista la ventana
     std::string idModulo_;
-    std::vector<Formato> formatos_;
+    std::vector<FormatoArchivo> formatos_;
     std::function<void()> limpiar_;
     std::function<void()> antesDeGuardar_;
     std::string rutaActual_;

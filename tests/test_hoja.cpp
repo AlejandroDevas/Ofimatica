@@ -1,5 +1,16 @@
 #include "prueba.h"
-#include "../src/calc/hoja.h"
+#include "../src/calc/libro.h"
+
+// Una hoja suelta: la hoja 0 de un libro.
+struct Hoja {
+    Libro l;
+    void poner(int f, int c, const std::string& t) { l.poner(0, f, c, t); }
+    Valor valor(int f, int c) { return l.valor(0, f, c); }
+    std::string mostrar(int f, int c) { return l.mostrar(0, f, c); }
+    const std::string& crudo(int f, int c) { return l.crudo(0, f, c); }
+    std::string aCsv() { return l.aCsv(0); }
+    int deCsv(const std::string& s) { return l.deCsv(0, s); }
+};
 
 PRUEBA("hoja: numeros y texto") {
     Hoja h;

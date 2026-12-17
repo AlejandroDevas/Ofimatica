@@ -1,0 +1,210 @@
+#include <chrono>
+#include <cmath>
+#include "prueba.h"
+#include "../src/calc/libro.h"
+
+static double num(Libro& l, int f, int c, int h = 0) { return l.valor(h, f, c).num; }
+static std::string ver(Libro& l, int f, int c, int h = 0) { return l.mostrar(h, f, c); }
+
+PRUEBA("formula: nombres de columna y celda") {
+    CHECK_EQ(Formula::nombreColumna(0), std::string("A"));
+    CHECK_EQ(Formula::nombreColumna(25), std::string("Z"));
+    CHECK_EQ(Formula::nombreColumna(26), std::string("AA"));
+    CHECK_EQ(Formula::nombreColumna(1023), std::string("AMJ"));
+    int f, c;
+    CHECK(Formula::leerCelda("ab12", f, c));
+    CHECK_EQ(f, 11);
+    CHECK_EQ(c, 27);
+    CHECK(!Formula::leerCelda("AMK1", f, c));   // fuera de la hoja
+}
+
+PRUEBA("formula: operadores y precedencia") {
+    Libro l;
+    l.poner(0, 0, 0, "=2^3*2");      CHECK_EQ(num(l, 0, 0), 16.0);
+    l.poner(0, 0, 0, "=-2^2");       CHECK_EQ(num(l, 0, 0), 4.0);
+    l.poner(0, 0, 0, "=50%*10");     CHECK_EQ(num(l, 0, 0), 5.0);
+    l.poner(0, 0, 0, "=1+2=3");      CHECK_EQ(ver(l, 0, 0), std::string("VERDADERO"));
+    l.poner(0, 0, 0, "=\"a\"&1&\"b\""); CHECK_EQ(ver(l, 0, 0), std::string("a1b"));
+    l.poner(0, 0, 0, "=\"abc\"<\"ABD\""); CHECK_EQ(ver(l, 0, 0), std::string("VERDADERO"));
+    l.poner(0, 0, 0, "=3<>3");       CHECK_EQ(ver(l, 0, 0), std::string("FALSO"));
+    l.poner(0, 0, 0, "=1.5e3");      CHECK_EQ(num(l, 0, 0), 1500.0);
+}
+
+PRUEBA("formula: funciones") {
+    Libro l;
+    for (int i = 0; i < 5; i++) l.poner(0, i, 0, std::to_string(i + 1));   // A1:A5 = 1..5
+    l.poner(0, 5, 0, "hola");
+    struct { const char* f; const char* esperado; } casos[] = {
+        {"=SUMA(A1:A6)", "15"}, {"=SUM(A1:A3,10)", "16"}, {"=PROMEDIO(A1:A5)", "3"},
+        {"=MAX(A1:A5)", "5"}, {"=MIN(A1:A5)", "1"}, {"=CONTAR(A1:A6)", "5"}, {"=CONTARA(A1:A6)", "6"},
+        {"=SI(A1>0,\"pos\",\"neg\")", "pos"}, {"=IF(A1>9,1)", "FALSO"},
+        {"=Y(A1>0,A2>0)", "VERDADERO"}, {"=O(A1>9,FALSO)", "FALSO"}, {"=NO(0)", "VERDADERO"},
+        {"=REDONDEAR(2.456,2)", "2.46"}, {"=REDONDEAR(1234,-2)", "1200"}, {"=ABS(-3)", "3"},
+        {"=CONCATENAR(\"x\",A1,\"y\")", "x1y"}, {"=LARGO(\"ñandú\")", "5"},
+        {"=MAYUSC(\"abc\")", "ABC"}, {"=MINUSC(\"ABC\")", "abc"}, {"=RAIZ(16)", "4"},
+        {"=ENTERO(-2.5)", "-3"}, {"=SUMAR.SI(A1:A5,\">2\")", "12"}, {"=CONTAR.SI(A1:A6,\"hola\")", "1"},
+        {"=SUMAR.SI(A1:A5,\"<=2\",A1:A5)", "3"}, {"=TRUE()", "VERDADERO"},
+    };
+    for (auto& k : casos) {
+        l.poner(0, 0, 3, k.f);
+        CHECK_EQ(ver(l, 0, 3) + "  <- " + k.f, std::string(k.esperado) + "  <- " + k.f);
+    }
+    l.poner(0, 0, 3, "=HOY()");
+    CHECK(num(l, 0, 3) > 46000);                  // despues de 2025
+    CHECK(ver(l, 0, 3).find('/') != std::string::npos);   // se muestra como fecha
+}
+
+PRUEBA("formula: errores") {
+    Libro l;
+    struct { const char* f; const char* e; } casos[] = {
+        {"=1/0", "#DIV/0!"}, {"=FOO(1)", "#NOMBRE?"}, {"=xyz", "#NOMBRE?"}, {"=\"a\"+1", "#VALOR!"},
+        {"=RAIZ(-1)", "#NUM!"}, {"=1+", "#ERROR!"}, {"=(1", "#ERROR!"}, {"=SI(1)", "#VALOR!"},
+        {"=Otra!A1", "#REF!"}, {"=A1:B2", "#VALOR!"},
+    };
+    for (auto& k : casos) {
+        l.poner(0, 5, 5, k.f);
+        CHECK_EQ(ver(l, 5, 5) + "  <- " + k.f, std::string(k.e) + "  <- " + k.f);
+    }
+    l.poner(0, 0, 0, "=1+");
+    CHECK(!l.errorDeFormula(0, 0, 0).empty());
+}
+
+PRUEBA("formula: referencias, varias hojas y renombrar") {
+    Libro l;
+    int h2 = l.agregarHoja("Datos");
+    l.poner(h2, 0, 0, "10");
+    l.poner(0, 0, 0, "=Datos!A1*2");
+    CHECK_EQ(num(l, 0, 0), 20.0);
+    l.poner(h2, 0, 0, "7");                     // cambiar la otra hoja recalcula
+    CHECK_EQ(num(l, 0, 0), 14.0);
+    CHECK(l.renombrarHoja(h2, "Mis datos"));
+    CHECK_EQ(l.crudo(0, 0, 0), std::string("='Mis datos'!A1*2"));
+    CHECK_EQ(num(l, 0, 0), 14.0);
+    CHECK(!l.renombrarHoja(0, "mis DATOS"));    // nombre repetido
+    l.poner(0, 1, 0, "=SUMA('Mis datos'!A1:B5)");
+    CHECK_EQ(num(l, 1, 0), 7.0);
+    CHECK(l.eliminarHoja(h2));
+    CHECK_EQ(ver(l, 0, 0), std::string("#REF!"));
+    CHECK(!l.eliminarHoja(0));                  // la ultima hoja no se borra
+}
+
+PRUEBA("formula: recalculo incremental y ciclos") {
+    Libro l;
+    l.poner(0, 0, 0, "1");
+    l.poner(0, 0, 1, "=A1+1");
+    l.poner(0, 0, 2, "=B1+1");
+    l.poner(0, 1, 0, "=SUMA(A1:C1)");
+    CHECK_EQ(num(l, 1, 0), 6.0);
+    l.poner(0, 0, 0, "10");
+    CHECK_EQ(num(l, 0, 2), 12.0);
+    CHECK_EQ(num(l, 1, 0), 33.0);
+    // ciclo de tres
+    l.poner(0, 5, 0, "=B6");
+    l.poner(0, 5, 1, "=C6");
+    l.poner(0, 5, 2, "=A6+1");
+    CHECK_EQ(ver(l, 5, 0), std::string("#CICLO!"));
+    CHECK_EQ(ver(l, 5, 2), std::string("#CICLO!"));
+    l.poner(0, 5, 2, "3");
+    CHECK_EQ(num(l, 5, 0), 3.0);
+    // una celda que se suma a si misma por un rango
+    l.poner(0, 9, 0, "=SUMA(A1:A10)");
+    CHECK_EQ(ver(l, 9, 0), std::string("#CICLO!"));
+}
+
+PRUEBA("formula: desplazar al copiar") {
+    Libro l;
+    CHECK_EQ(l.desplazar("=A1+$B$1+C$2+$D3", 2, 1), std::string("=B3+$B$1+D$2+$D5"));
+    CHECK_EQ(l.desplazar("=SUMA(A1:B2)", 1, 0), std::string("=SUMA(A2:B3)"));
+    CHECK_EQ(l.desplazar("=A1", -1, 0), std::string("=#REF!"));
+    CHECK_EQ(l.desplazar("texto", 5, 5), std::string("texto"));
+}
+
+PRUEBA("formula: OpenFormula") {
+    Libro l;
+    Formula f = Formula::compilar("SUMA(A1:B2;'Mi hoja'!C3)*2>=1", l.regional);
+    CHECK_EQ(f.openFormula(), std::string("of:=SUM([.A1:.B2];[$'Mi hoja'.C3])*2>=1"));
+    Formula g = Formula::deOpenFormula("of:=IF([.A1]>0;\"x\";TRUE())+[$Hoja2.B1:.B3]");
+    CHECK(g.valida());
+    CHECK_EQ(g.texto(l.regional), std::string("SI(A1>0,\"x\",VERDADERO)+Hoja2!B1:B3"));
+}
+
+PRUEBA("formula: regional con coma decimal") {
+    Libro l;
+    l.regional.comaDecimal = true;
+    l.poner(0, 0, 0, "3,5");
+    CHECK_EQ(num(l, 0, 0), 3.5);
+    l.poner(0, 0, 1, "1.234,5");
+    CHECK_EQ(num(l, 0, 1), 1234.5);
+    l.poner(0, 0, 2, "=SUMA(A1;B1;0,5)");
+    CHECK_EQ(num(l, 0, 2), 1238.5);
+    CHECK_EQ(ver(l, 0, 2), std::string("1238,5"));
+    Formato fmt;
+    fmt.tipo = Formato::MONEDA;
+    l.ponerFormato(0, 0, 2, fmt);
+    CHECK_EQ(ver(l, 0, 2), std::string("$1.238,50"));
+}
+
+PRUEBA("formula: numeros escritos y formatos") {
+    Libro l;
+    double d;
+    CHECK(l.esNumero("1,234,567.5", d)); CHECK_EQ(d, 1234567.5);
+    CHECK(!l.esNumero("1,5", d));        // con punto decimal, "1,5" no es numero
+    CHECK(l.esNumero("-$12", d));        CHECK_EQ(d, -12.0);
+    CHECK(!l.esNumero("nan", d));
+    CHECK(!l.esNumero("12abc", d));
+    l.poner(0, 0, 0, "50%");
+    CHECK_EQ(num(l, 0, 0), 0.5);
+    CHECK_EQ(l.formato(0, 0, 0).tipo, Formato::PORCENTAJE);
+    CHECK_EQ(ver(l, 0, 0), std::string("50%"));
+    l.poner(0, 1, 0, "'0012");
+    CHECK_EQ(ver(l, 1, 0), std::string("0012"));
+    CHECK_EQ(l.valor(0, 1, 0).tipo, Valor::TEXTO);
+    Formato fmt;
+    fmt.tipo = Formato::NUMERO;
+    fmt.decimales = 1;
+    l.poner(0, 2, 0, "=1234567/3");
+    l.ponerFormato(0, 2, 0, fmt);
+    CHECK_EQ(ver(l, 2, 0), std::string("411,522.3"));
+}
+
+PRUEBA("formula: ordenar y restaurar") {
+    Libro l;
+    const char* datos[] = {"pera", "3", "manzana", "1", "uva", "2"};
+    for (int i = 0; i < 3; i++) { l.poner(0, i, 0, datos[2 * i]); l.poner(0, i, 1, datos[2 * i + 1]); }
+    l.poner(0, 0, 2, "=B1*10");
+    auto antes = l.copiarRango(0, 0, 0, 2, 2);
+    l.ordenar(0, 0, 0, 2, 2, 1, true);
+    CHECK_EQ(l.crudo(0, 0, 0), std::string("manzana"));
+    CHECK_EQ(l.crudo(0, 2, 0), std::string("pera"));
+    CHECK_EQ(l.crudo(0, 2, 2), std::string("=B3*10"));   // la formula viaja con su fila
+    CHECK_EQ(num(l, 2, 2), 30.0);
+    l.restaurarRango(0, 0, 0, 2, 2, antes);
+    CHECK_EQ(l.crudo(0, 0, 0), std::string("pera"));
+    CHECK_EQ(l.crudo(0, 0, 2), std::string("=B1*10"));
+}
+
+PRUEBA("formula: CSV con punto y coma y celdas lejanas") {
+    Libro l;
+    CHECK_EQ(l.deCsv(0, "a;b;c\n1;2;3\n"), 0);
+    CHECK_EQ(l.crudo(0, 1, 2), std::string("3"));
+    l.poner(0, 100, 30, "lejos");   // AE101
+    int f, c;
+    l.areaUsada(0, f, c);
+    CHECK_EQ(f, 100);
+    CHECK_EQ(c, 30);
+}
+
+PRUEBA("formula: rendimiento de una cadena de 10000 celdas") {
+    Libro l;
+    l.poner(0, 0, 0, "1");
+    for (int i = 1; i < 10000; i++) l.poner(0, i, 0, "=A" + std::to_string(i) + "+1");
+    l.poner(0, 0, 1, "=SUMA(A1:A10000)");
+    auto t0 = std::chrono::steady_clock::now();
+    CHECK_EQ(num(l, 0, 1), 50005000.0);
+    l.poner(0, 0, 0, "2");   // cambia el principio de la cadena: todo se recalcula
+    CHECK_EQ(num(l, 9999, 0), 10001.0);
+    CHECK_EQ(num(l, 0, 1), 50015000.0);
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("    [cadena de 10000 celdas: %.1f ms para dos recalculos completos]\n", ms);
+    CHECK(ms < 2000);
+}

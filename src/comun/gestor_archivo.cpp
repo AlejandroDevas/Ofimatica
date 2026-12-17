@@ -14,7 +14,7 @@
 #include "config.h"
 
 GestorArchivo::GestorArchivo(Fl_Window* ventana, const std::string& tituloBase, const std::string& idModulo,
-                             std::vector<Formato> formatos, std::function<void()> limpiar)
+                             std::vector<FormatoArchivo> formatos, std::function<void()> limpiar)
     : ventana_(ventana), tituloBase_(tituloBase), idModulo_(idModulo),
       formatos_(std::move(formatos)), limpiar_(std::move(limpiar)) {
     ventana_->callback(cb_salir, this);  // la X de la ventana tambien pregunta por cambios
@@ -199,7 +199,7 @@ int GestorArchivo::formatoPorExtension(const std::string& ruta, bool paraGuardar
 // Filtro para Fl_File_Chooser: "Todos (*.{odt,txt})\tDocumento ODF (*.odt)\t..."
 std::string GestorArchivo::filtro(bool paraGuardar) const {
     std::string todos, partes;
-    for (const Formato& f : formatos_) {
+    for (const FormatoArchivo& f : formatos_) {
         if (paraGuardar ? !f.guardar : !f.cargar) continue;
         if (!todos.empty()) todos += ",";
         todos += f.ext;

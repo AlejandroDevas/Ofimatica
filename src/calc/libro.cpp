@@ -1,0 +1,635 @@
+#include "libro.h"
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <deque>
+#include <unordered_set>
+
+namespace {
+
+const std::string VACIA;
+const Formato FORMATO_NORMAL;
+
+std::string mayusculas(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return s;
+}
+
+std::string recortar(const std::string& s) {
+    size_t a = s.find_first_not_of(" \t"), b = s.find_last_not_of(" \t");
+    return a == std::string::npos ? "" : s.substr(a, b - a + 1);
+}
+
+}  // namespace
+
+Libro::Libro() { vaciar(); }
+
+// ---- hojas -------------------------------------------------------------------------
+
+std::string Libro::nombreLibre() const {
+    for (int i = 1;; i++) {
+        std::string n = "Hoja" + std::to_string(i);
+        if (buscarHoja(n) < 0) return n;
+    }
+}
+
+int Libro::agregarHoja(const std::string& nombre) {
+    Hoja h;
+    h.nombre = (nombre.empty() || buscarHoja(nombre) >= 0) ? nombreLibre() : nombre;
+    hojas_.push_back(std::move(h));
+    reconstruirDependencias();   // una formula podia apuntar a una hoja que no existia
+    return hojas() - 1;
+}
+
+bool Libro::renombrarHoja(int h, const std::string& nombre) {
+    std::string n = recortar(nombre);
+    if (n.empty() || n.find_first_of("[]*?:/\\'!") != std::string::npos) return false;
+    int otra = buscarHoja(n);
+    if (otra >= 0 && otra != h) return false;
+    // Las formulas que nombraban la hoja vieja pasan a nombrar la nueva.
+    std::string viejo = hojas_[h].nombre;
+    hojas_[h].nombre = n;
+    for (Hoja& hj : hojas_) {
+        for (auto& kv : hj.celdas) {
+            Celda& c = kv.second;
+            if (!c.formula || !c.formula->valida()) continue;
+            bool usa = false;
+            for (const Formula::Rango& r : c.formula->referencias())
+                if (!r.hoja.empty() && mayusculas(r.hoja) == mayusculas(viejo)) usa = true;
+            if (!usa) continue;
+            // reescribir el texto: compilar con el nombre viejo reemplazado
+            std::string t = c.crudo;
+            std::string buscado = viejo + "!", buscado2 = "'" + viejo + "'!";
+            std::string nuevo = (n.find(' ') != std::string::npos ? "'" + n + "'" : n) + "!";
+            for (const std::string& b : {buscado2, buscado}) {
+                size_t p = 0;
+                while ((p = t.find(b, p)) != std::string::npos) { t.replace(p, b.size(), nuevo); p += nuevo.size(); }
+            }
+            c.crudo = t;
+            c.formula.reset(new Formula(Formula::compilar(t.substr(1), regional)));
+        }
+    }
+    reconstruirDependencias();
+    return true;
+}
+
+bool Libro::eliminarHoja(int h) {
+    if (hojas() <= 1 || h < 0 || h >= hojas()) return false;
+    hojas_.erase(hojas_.begin() + h);
+    reconstruirDependencias();
+    return true;
+}
+
+int Libro::buscarHoja(const std::string& nombre) const {
+    std::string n = mayusculas(nombre);
+    for (int i = 0; i < hojas(); i++) if (mayusculas(hojas_[i].nombre) == n) return i;
+    return -1;
+}
+
+void Libro::vaciar() {
+    hojas_.clear();
+    dependientes_.clear();
+    depRangos_.clear();
+    Hoja h;
+    h.nombre = "Hoja1";
+    hojas_.push_back(std::move(h));
+}
+
+// ---- celdas --------------------------------------------------------------------------
+
+Libro::Celda* Libro::buscar(int h, int f, int c) {
+    if (h < 0 || h >= hojas() || !dentro(f, c)) return nullptr;
+    auto it = hojas_[h].celdas.find(clave(f, c));
+    return it == hojas_[h].celdas.end() ? nullptr : &it->second;
+}
+
+const Libro::Celda* Libro::buscar(int h, int f, int c) const {
+    return const_cast<Libro*>(this)->buscar(h, f, c);
+}
+
+const std::string& Libro::crudo(int h, int f, int c) const {
+    const Celda* x = buscar(h, f, c);
+    return x ? x->crudo : VACIA;
+}
+
+bool Libro::esFormula(int h, int f, int c) const {
+    const Celda* x = buscar(h, f, c);
+    return x && x->formula;
+}
+
+std::string Libro::errorDeFormula(int h, int f, int c) const {
+    const Celda* x = buscar(h, f, c);
+    return (x && x->formula) ? x->formula->error() : "";
+}
+
+void Libro::poner(int h, int f, int c, const std::string& texto) {
+    if (h < 0 || h >= hojas() || !dentro(f, c)) return;
+    Hoja& hoja = hojas_[h];
+    uint32_t k = clave(f, c);
+    auto it = hoja.celdas.find(k);
+    if (it != hoja.celdas.end()) {
+        if (it->second.crudo == texto) return;
+        if (it->second.formula) desregistrar(h, f, c, *it->second.formula);
+    }
+    if (texto.empty()) {
+        if (it != hoja.celdas.end()) {
+            if (it->second.fmt == FORMATO_NORMAL) hoja.celdas.erase(it);
+            else { it->second.crudo.clear(); it->second.formula.reset(); it->second.valor = Valor(); it->second.estado = LIMPIA; }
+        }
+        invalidar(h, f, c);
+        return;
+    }
+    Celda& x = hoja.celdas[k];
+    x.crudo = texto;
+    x.formula.reset();
+    x.valor = Valor();
+    if (texto.size() > 1 && texto[0] == '=') {
+        x.formula.reset(new Formula(Formula::compilar(texto.substr(1), regional)));
+        x.estado = SUCIA;
+        registrar(h, f, c, *x.formula);
+    } else {
+        x.estado = LIMPIA;
+        double d;
+        if (texto[0] == '\'') x.valor = Valor::texto(texto.substr(1));   // '123 se queda como texto
+        else if (x.fmt.tipo != Formato::TEXTO && esNumero(texto, d)) {
+            x.valor = Valor::numero(d);
+            // "50%" y "$1200" ponen el formato solo (si la celda no tenia uno)
+            std::string t = recortar(texto);
+            if (x.fmt.tipo == Formato::GENERAL && !t.empty()) {
+                if (t.back() == '%') { x.fmt.tipo = Formato::PORCENTAJE; x.fmt.decimales = 0; }
+                else if (t[0] == '$') { x.fmt.tipo = Formato::MONEDA; x.fmt.decimales = 2; }
+            }
+        } else x.valor = Valor::texto(texto);
+    }
+    invalidar(h, f, c);
+}
+
+Valor Libro::valor(int h, int f, int c) {
+    Celda* x = buscar(h, f, c);
+    if (!x) return Valor();
+    if (x->formula && x->estado != LIMPIA) asegurar(h, f, c);
+    return x->valor;
+}
+
+const Formato& Libro::formato(int h, int f, int c) const {
+    const Celda* x = buscar(h, f, c);
+    return x ? x->fmt : FORMATO_NORMAL;
+}
+
+void Libro::ponerFormato(int h, int f, int c, const Formato& fmt) {
+    if (h < 0 || h >= hojas() || !dentro(f, c)) return;
+    Hoja& hoja = hojas_[h];
+    auto it = hoja.celdas.find(clave(f, c));
+    if (it == hoja.celdas.end()) {
+        if (fmt == FORMATO_NORMAL) return;
+        hoja.celdas[clave(f, c)].fmt = fmt;
+        return;
+    }
+    bool eraTexto = it->second.fmt.tipo == Formato::TEXTO;
+    it->second.fmt = fmt;
+    if (it->second.crudo.empty() && fmt == FORMATO_NORMAL) { hoja.celdas.erase(it); return; }
+    // pasar a "texto" (o dejar de serlo) cambia como se interpreta lo escrito
+    if (eraTexto != (fmt.tipo == Formato::TEXTO) && !it->second.formula) {
+        std::string t = it->second.crudo;
+        it->second.crudo.clear();
+        poner(h, f, c, t);
+    }
+}
+
+int Libro::anchoColumna(int h, int c) const {
+    auto it = hojas_[h].anchos.find(c);
+    return it == hojas_[h].anchos.end() ? ANCHO_COLUMNA : it->second;
+}
+
+void Libro::ponerAnchoColumna(int h, int c, int ancho) {
+    if (ancho <= 0 || ancho == ANCHO_COLUMNA) hojas_[h].anchos.erase(c);
+    else hojas_[h].anchos[c] = ancho;
+}
+
+void Libro::areaUsada(int h, int& ultimaFila, int& ultimaCol) const {
+    ultimaFila = ultimaCol = -1;
+    for (const auto& kv : hojas_[h].celdas) {
+        if (kv.second.crudo.empty()) continue;
+        ultimaFila = std::max(ultimaFila, static_cast<int>(kv.first >> 10));
+        ultimaCol = std::max(ultimaCol, static_cast<int>(kv.first & 0x3ff));
+    }
+}
+
+void Libro::recorrer(int h, const std::function<void(int, int, const std::string&, const Formato&)>& fn) const {
+    std::vector<uint32_t> claves;
+    claves.reserve(hojas_[h].celdas.size());
+    for (const auto& kv : hojas_[h].celdas) claves.push_back(kv.first);
+    std::sort(claves.begin(), claves.end());   // la clave ya ordena por fila y luego columna
+    for (uint32_t k : claves) {
+        const Celda& x = hojas_[h].celdas.at(k);
+        fn(static_cast<int>(k >> 10), static_cast<int>(k & 0x3ff), x.crudo, x.fmt);
+    }
+}
+
+// ---- grafo de dependencias ------------------------------------------------------------
+
+void Libro::registrar(int h, int f, int c, const Formula& fx) {
+    uint64_t yo = claveG(h, f, c);
+    for (const Formula::Rango& r : fx.referencias()) {
+        int hh = r.hoja.empty() ? h : buscarHoja(r.hoja);
+        if (hh < 0) continue;
+        if (r.f1 == r.f2 && r.c1 == r.c2) dependientes_[claveG(hh, r.f1, r.c1)].push_back(yo);
+        else depRangos_.push_back({hh, r.f1, r.c1, r.f2, r.c2, yo});
+    }
+}
+
+void Libro::desregistrar(int h, int f, int c, const Formula& fx) {
+    uint64_t yo = claveG(h, f, c);
+    for (const Formula::Rango& r : fx.referencias()) {
+        int hh = r.hoja.empty() ? h : buscarHoja(r.hoja);
+        if (hh < 0 || r.f1 != r.f2 || r.c1 != r.c2) continue;
+        auto it = dependientes_.find(claveG(hh, r.f1, r.c1));
+        if (it == dependientes_.end()) continue;
+        auto& v = it->second;
+        auto p = std::find(v.begin(), v.end(), yo);
+        if (p != v.end()) v.erase(p);
+        if (v.empty()) dependientes_.erase(it);
+    }
+    depRangos_.erase(std::remove_if(depRangos_.begin(), depRangos_.end(),
+                                    [yo](const DepRango& d) { return d.formula == yo; }), depRangos_.end());
+}
+
+void Libro::reconstruirDependencias() {
+    dependientes_.clear();
+    depRangos_.clear();
+    for (int h = 0; h < hojas(); h++)
+        for (auto& kv : hojas_[h].celdas) {
+            if (!kv.second.formula) continue;
+            registrar(h, static_cast<int>(kv.first >> 10), static_cast<int>(kv.first & 0x3ff), *kv.second.formula);
+            kv.second.estado = SUCIA;
+        }
+}
+
+// Si una celda esta sucia, todos los que dependen de ella tambien lo estan (se
+// marcan juntos), asi que el recorrido no necesita pasar dos veces por la misma.
+void Libro::invalidar(int h, int f, int c) {
+    std::deque<uint64_t> cola;
+    cola.push_back(claveG(h, f, c));
+    while (!cola.empty()) {
+        uint64_t k = cola.front();
+        cola.pop_front();
+        int kh, kf, kc;
+        separar(k, kh, kf, kc);
+        auto marcar = [&](uint64_t d) {
+            int dh, df, dc;
+            separar(d, dh, df, dc);
+            Celda* x = buscar(dh, df, dc);
+            if (!x || !x->formula || x->estado == SUCIA) return;
+            x->estado = SUCIA;
+            cola.push_back(d);
+        };
+        auto it = dependientes_.find(k);
+        if (it != dependientes_.end()) for (uint64_t d : it->second) marcar(d);
+        for (const DepRango& r : depRangos_)
+            if (r.h == kh && kf >= r.f1 && kf <= r.f2 && kc >= r.c1 && kc <= r.c2) marcar(r.formula);
+    }
+}
+
+// Recorre las celdas existentes de un rango: por coordenadas si el rango es chico,
+// o por las celdas de la hoja si el rango es enorme (A1:A65536 en una hoja casi vacia).
+void Libro::recorrerCeldas(int h, int f1, int c1, int f2, int c2, const std::function<void(int, int, Celda&)>& fn) {
+    if (h < 0 || h >= hojas()) return;
+    f1 = std::max(f1, 0); c1 = std::max(c1, 0);
+    f2 = std::min(f2, FILAS - 1); c2 = std::min(c2, COLUMNAS - 1);
+    if (f1 > f2 || c1 > c2) return;
+    auto& celdas = hojas_[h].celdas;
+    double area = static_cast<double>(f2 - f1 + 1) * (c2 - c1 + 1);
+    if (area <= 4.0 * celdas.size() + 64) {
+        for (int f = f1; f <= f2; f++)
+            for (int c = c1; c <= c2; c++) {
+                auto it = celdas.find(clave(f, c));
+                if (it != celdas.end()) fn(f, c, it->second);
+            }
+        return;
+    }
+    std::vector<uint32_t> claves;
+    for (auto& kv : celdas) {
+        int f = static_cast<int>(kv.first >> 10), c = static_cast<int>(kv.first & 0x3ff);
+        if (f >= f1 && f <= f2 && c >= c1 && c <= c2) claves.push_back(kv.first);
+    }
+    std::sort(claves.begin(), claves.end());
+    for (uint32_t k : claves) fn(static_cast<int>(k >> 10), static_cast<int>(k & 0x3ff), celdas.at(k));
+}
+
+void Libro::precedentes(int h, int f, int c, std::vector<uint64_t>& out) {
+    out.clear();
+    Celda* x = buscar(h, f, c);
+    if (!x || !x->formula) return;
+    for (const Formula::Rango& r : x->formula->referencias()) {
+        int hh = r.hoja.empty() ? h : buscarHoja(r.hoja);
+        recorrerCeldas(hh, r.f1, r.c1, r.f2, r.c2, [&](int pf, int pc, Celda& p) {
+            if (p.formula && p.estado != LIMPIA) out.push_back(claveG(hh, pf, pc));
+        });
+    }
+}
+
+// Calcula la celda en orden: primero lo que necesita (recorrido en profundidad con
+// pila propia, sin recursion). Las celdas del camino actual estan VISITANDO: si
+// una celda necesita a otra del camino, hay un ciclo.
+void Libro::asegurar(int h, int f, int c) {
+    struct Paso { uint64_t k; bool expandido; };
+    std::vector<Paso> pila;
+    std::unordered_set<uint64_t> enCiclo;
+    std::vector<uint64_t> precs;
+    Celda* raiz = buscar(h, f, c);
+    if (!raiz || !raiz->formula || raiz->estado == LIMPIA) return;
+    pila.push_back({claveG(h, f, c), false});
+    while (!pila.empty()) {
+        Paso p = pila.back();
+        int ph, pf, pc;
+        separar(p.k, ph, pf, pc);
+        Celda* x = buscar(ph, pf, pc);
+        if (!p.expandido) {
+            if (x->estado != SUCIA) { pila.pop_back(); continue; }   // ya calculada por otro camino
+            pila.back().expandido = true;
+            x->estado = VISITANDO;
+            precedentes(ph, pf, pc, precs);
+            for (uint64_t q : precs) {
+                int qh, qf, qc;
+                separar(q, qh, qf, qc);
+                Celda* y = buscar(qh, qf, qc);
+                if (y->estado == VISITANDO) enCiclo.insert(p.k);
+                else if (y->estado == SUCIA) pila.push_back({q, false});
+            }
+            continue;
+        }
+        if (enCiclo.count(p.k) || !x->formula->valida()) x->valor = Valor::error(enCiclo.count(p.k) ? "#CICLO!" : "#ERROR!");
+        else x->valor = x->formula->evaluar(*this, ph);
+        x->estado = LIMPIA;
+        pila.pop_back();
+    }
+}
+
+// ---- ContextoFormula --------------------------------------------------------------------
+
+int Libro::indiceHoja(const std::string& nombre, int) const { return buscarHoja(nombre); }
+
+Valor Libro::valorCelda(int h, int f, int c) {
+    Celda* x = buscar(h, f, c);
+    if (!x) return Valor();
+    if (x->formula) {
+        if (x->estado == VISITANDO) return Valor::error("#CICLO!");
+        if (x->estado == SUCIA) asegurar(h, f, c);   // no deberia pasar: asegurar ya calculo los precedentes
+    }
+    return x->valor;
+}
+
+void Libro::recorrerRango(int h, int f1, int c1, int f2, int c2, const std::function<void(const Valor&)>& fn) {
+    recorrerCeldas(h, f1, c1, f2, c2, [&](int f, int c, Celda& x) {
+        if (x.crudo.empty()) return;
+        fn(valorCelda(h, f, c));
+    });
+}
+
+// ---- edicion por bloques -------------------------------------------------------------------
+
+std::vector<Libro::CeldaGuardada> Libro::copiarRango(int h, int f1, int c1, int f2, int c2) const {
+    std::vector<CeldaGuardada> v;
+    const_cast<Libro*>(this)->recorrerCeldas(h, f1, c1, f2, c2, [&](int f, int c, Celda& x) {
+        v.push_back({f, c, x.crudo, x.fmt});
+    });
+    return v;
+}
+
+void Libro::restaurarRango(int h, int f1, int c1, int f2, int c2, const std::vector<CeldaGuardada>& celdas) {
+    std::vector<std::pair<int, int>> borrar;
+    recorrerCeldas(h, f1, c1, f2, c2, [&](int f, int c, Celda&) { borrar.emplace_back(f, c); });
+    for (auto& fc : borrar) { poner(h, fc.first, fc.second, ""); ponerFormato(h, fc.first, fc.second, Formato()); }
+    for (const CeldaGuardada& g : celdas) {
+        ponerFormato(h, g.f, g.c, g.fmt);
+        poner(h, g.f, g.c, g.crudo);
+    }
+}
+
+void Libro::ordenar(int h, int f1, int c1, int f2, int c2, int colClave, bool ascendente) {
+    if (f1 >= f2) return;
+    struct Fila { std::vector<CeldaGuardada> celdas; Valor clave; int original; };
+    std::vector<Fila> filas(f2 - f1 + 1);
+    for (int f = f1; f <= f2; f++) {
+        filas[f - f1].clave = valor(h, f, colClave);
+        filas[f - f1].original = f;
+    }
+    for (const CeldaGuardada& g : copiarRango(h, f1, c1, f2, c2)) filas[g.f - f1].celdas.push_back(g);
+    // Vacias siempre al final; numeros antes que texto.
+    auto orden = [&](const Fila& a, const Fila& b) {
+        bool va = a.clave.tipo == Valor::VACIO, vb = b.clave.tipo == Valor::VACIO;
+        if (va || vb) return !va && vb;
+        int ra = a.clave.tipo == Valor::TEXTO ? 1 : 0, rb = b.clave.tipo == Valor::TEXTO ? 1 : 0;
+        int r;
+        if (ra != rb) r = ra < rb ? -1 : 1;
+        else if (ra) { std::string x = mayusculas(a.clave.txt), y = mayusculas(b.clave.txt); r = x < y ? -1 : (x > y ? 1 : 0); }
+        else r = a.clave.num < b.clave.num ? -1 : (a.clave.num > b.clave.num ? 1 : 0);
+        return ascendente ? r < 0 : r > 0;
+    };
+    std::stable_sort(filas.begin(), filas.end(), orden);
+    std::vector<CeldaGuardada> nuevas;
+    for (int i = 0; i < static_cast<int>(filas.size()); i++)
+        for (CeldaGuardada g : filas[i].celdas) {
+            int df = (f1 + i) - g.f;
+            g.f = f1 + i;
+            if (!g.crudo.empty() && g.crudo[0] == '=') g.crudo = desplazar(g.crudo, df, 0);
+            nuevas.push_back(g);
+        }
+    restaurarRango(h, f1, c1, f2, c2, nuevas);
+}
+
+std::string Libro::desplazar(const std::string& texto, int df, int dc) const {
+    if (texto.size() < 2 || texto[0] != '=') return texto;
+    Formula fx = Formula::compilar(texto.substr(1), regional);
+    if (!fx.valida()) return texto;
+    return "=" + fx.desplazada(df, dc, regional);
+}
+
+// ---- numeros y texto ---------------------------------------------------------------------
+
+bool Libro::esNumero(const std::string& texto, double& out) const {
+    std::string s = recortar(texto);
+    if (s.empty()) return false;
+    bool porcentaje = false, negativo = false;
+    if (s.back() == '%') { porcentaje = true; s = recortar(s.substr(0, s.size() - 1)); }
+    if (!s.empty() && (s[0] == '-' || s[0] == '+')) { negativo = s[0] == '-'; s = recortar(s.substr(1)); }
+    if (!s.empty() && s[0] == '$') s = recortar(s.substr(1));
+    if (s.empty() || s.find_first_not_of("0123456789.,eE+-") != std::string::npos) return false;   // descarta nan, inf, 0x..
+
+    // Separadores de miles: se aceptan solo si agrupan de a tres ("1,234,567.5").
+    char dec = regional.decimal(), miles = regional.comaDecimal ? '.' : ',';
+    size_t pdec = s.find(dec);
+    std::string entera = pdec == std::string::npos ? s : s.substr(0, pdec);
+    if (entera.find(miles) != std::string::npos) {
+        size_t ultimo = entera.size();
+        for (size_t i = entera.size(); i-- > 0;) {
+            if (entera[i] != miles) continue;
+            if (ultimo - i - 1 != 3 || i == 0) {
+                // en paises con coma decimal se acepta "3.5" como decimal si no agrupa de a tres
+                if (regional.comaDecimal && pdec == std::string::npos && entera.find(miles) == entera.rfind(miles)) {
+                    entera[i] = '.';
+                    goto convertir;
+                }
+                return false;
+            }
+            ultimo = i;
+        }
+        entera.erase(std::remove(entera.begin(), entera.end(), miles), entera.end());
+    }
+convertir:
+    {
+        std::string t = entera;
+        if (pdec != std::string::npos) t += "." + s.substr(pdec + 1);
+        if (t.find(',') != std::string::npos || std::count(t.begin(), t.end(), '.') > 1) return false;
+        char* fin = nullptr;
+        double d = std::strtod(t.c_str(), &fin);
+        if (fin != t.c_str() + t.size() || !std::isfinite(d)) return false;
+        if (negativo) d = -d;
+        if (porcentaje) d /= 100;
+        out = d;
+        return true;
+    }
+}
+
+static std::string conMiles(const std::string& entera, char sep) {
+    std::string r;
+    int n = 0;
+    for (size_t i = entera.size(); i-- > 0;) {
+        if (n && n % 3 == 0 && std::isdigit(static_cast<unsigned char>(entera[i]))) r.insert(r.begin(), sep);
+        r.insert(r.begin(), entera[i]);
+        n++;
+    }
+    return r;
+}
+
+std::string Libro::numeroATexto(double v, const Formato& fmt) const {
+    char buf[64];
+    char dec = regional.decimal(), miles = regional.comaDecimal ? '.' : ',';
+    auto fijo = [&](double x, int decimales, bool agrupar) {
+        std::snprintf(buf, sizeof buf, "%.*f", std::max(0, std::min(decimales, 10)), std::fabs(x));
+        std::string s = buf, entera = s, frac;
+        size_t p = s.find('.');
+        if (p != std::string::npos) { entera = s.substr(0, p); frac = s.substr(p + 1); }
+        if (agrupar) entera = conMiles(entera, miles);
+        std::string r = entera + (frac.empty() ? "" : std::string(1, dec) + frac);
+        bool cero = r.find_first_not_of("0.,") == std::string::npos;
+        return (x < 0 && !cero ? "-" : "") + r;
+    };
+    switch (fmt.tipo) {
+        case Formato::NUMERO: return fijo(v, fmt.decimales, true);
+        case Formato::PORCENTAJE: return fijo(v * 100, fmt.decimales, true) + "%";
+        case Formato::MONEDA: {
+            std::string s = fijo(v, fmt.decimales, true);
+            return s[0] == '-' ? "-$" + s.substr(1) : "$" + s;
+        }
+        case Formato::FECHA: {
+            // dias desde 30/12/1899
+            time_t t = static_cast<time_t>((std::floor(v) - 25569) * 86400.0);
+            tm d;
+            gmtime_r(&t, &d);
+            std::snprintf(buf, sizeof buf, "%02d/%02d/%04d", d.tm_mday, d.tm_mon + 1, d.tm_year + 1900);
+            return buf;
+        }
+        default: break;
+    }
+    std::snprintf(buf, sizeof buf, "%.10g", v == 0 ? 0.0 : v);
+    std::string s = buf;
+    if (dec != '.') std::replace(s.begin(), s.end(), '.', dec);
+    return s;
+}
+
+std::string Libro::mostrar(int h, int f, int c) {
+    Celda* x = buscar(h, f, c);
+    if (!x || x->crudo.empty()) return "";
+    Valor v = valor(h, f, c);
+    switch (v.tipo) {
+        case Valor::VACIO: return "";
+        case Valor::TEXTO: case Valor::ERROR: return v.txt;
+        case Valor::LOGICO: return v.num ? "VERDADERO" : "FALSO";
+        case Valor::NUMERO: break;
+    }
+    if (x->fmt.tipo == Formato::GENERAL) {
+        if (!x->formula) return recortar(x->crudo);   // numero escrito a mano: se ve como se escribio
+        if (x->formula->esFecha()) return numeroATexto(v.num, Formato{Formato::FECHA});
+    }
+    return numeroATexto(v.num, x->fmt);
+}
+
+// ---- CSV -------------------------------------------------------------------------------------
+
+std::string Libro::aCsv(int h, char sep) const {
+    int maxF, maxC;
+    areaUsada(h, maxF, maxC);
+    std::string out;
+    for (int f = 0; f <= maxF; f++) {
+        for (int c = 0; c <= maxC; c++) {
+            if (c > 0) out += sep;
+            const std::string& s = crudo(h, f, c);
+            if (s.find_first_of(std::string(1, sep) + "\"\n\r") == std::string::npos) { out += s; continue; }
+            out += '"';
+            for (char ch : s) { if (ch == '"') out += '"'; out += ch; }
+            out += '"';
+        }
+        out += '\n';
+    }
+    return out;
+}
+
+int Libro::deCsv(int h, const std::string& csv, char sep) {
+    size_t i = 0;
+    if (csv.compare(0, 3, "\xEF\xBB\xBF") == 0) i = 3;   // BOM de UTF-8 (lo agrega Excel)
+    if (!sep) {
+        // el separador que mas aparece en la primera linea (fuera de comillas)
+        int comas = 0, puntoComas = 0, tabs = 0;
+        bool q = false;
+        for (size_t k = i; k < csv.size() && (q || (csv[k] != '\n' && csv[k] != '\r')); k++) {
+            if (csv[k] == '"') q = !q;
+            else if (!q) { comas += csv[k] == ','; puntoComas += csv[k] == ';'; tabs += csv[k] == '\t'; }
+        }
+        sep = (tabs > comas && tabs > puntoComas) ? '\t' : (puntoComas > comas ? ';' : ',');
+    }
+    // vaciar la hoja (conservando su nombre)
+    std::string nombre = hojas_[h].nombre;
+    for (auto& kv : hojas_[h].celdas) if (kv.second.formula) desregistrar(h, static_cast<int>(kv.first >> 10), static_cast<int>(kv.first & 0x3ff), *kv.second.formula);
+    hojas_[h].celdas.clear();
+    hojas_[h].anchos.clear();
+
+    int descartadas = 0, f = 0, c = 0;
+    std::string campo;
+    bool comillas = false;
+    auto cerrarCampo = [&]() {
+        if (!campo.empty()) {
+            if (dentro(f, c)) poner(h, f, c, campo);
+            else descartadas++;
+        }
+        campo.clear();
+        c++;
+    };
+    auto cerrarFila = [&]() { cerrarCampo(); f++; c = 0; };
+    for (; i < csv.size(); i++) {
+        char ch = csv[i];
+        if (comillas) {
+            if (ch == '"') {
+                if (i + 1 < csv.size() && csv[i + 1] == '"') { campo += '"'; i++; }
+                else comillas = false;
+            } else campo += ch;
+        } else if (ch == '"' && campo.empty()) {
+            comillas = true;
+        } else if (ch == sep) {
+            cerrarCampo();
+        } else if (ch == '\r') {
+            if (i + 1 < csv.size() && csv[i + 1] == '\n') i++;
+            cerrarFila();
+        } else if (ch == '\n') {
+            cerrarFila();
+        } else {
+            campo += ch;
+        }
+    }
+    if (!campo.empty() || c > 0) cerrarFila();   // ultima linea sin salto de linea
+    return descartadas;
+}
