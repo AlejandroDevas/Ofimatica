@@ -3,6 +3,7 @@
 #include "prueba.h"
 #include "../src/calc/libro.h"
 #include "../src/calc/grafico_datos.h"
+#include "../src/calc/busqueda.h"
 
 static double num(Libro& l, int f, int c, int h = 0) { return l.valor(h, f, c).num; }
 static std::string ver(Libro& l, int f, int c, int h = 0) { return l.mostrar(h, f, c); }
@@ -348,4 +349,74 @@ PRUEBA("formula: insertar y eliminar filas y columnas") {
     k.restaurar(ins);
     CHECK_EQ(k.crudo(0, 1, 0), std::string("=A1"));
     CHECK_EQ(ver(k, 1, 0), std::string("x"));
+}
+
+PRUEBA("busqueda: buscar y reemplazar en el libro") {
+    Libro l;
+    l.poner(0, 0, 0, "Pan");
+    l.poner(0, 0, 1, "12.5");
+    l.poner(0, 1, 0, "Panela");
+    l.poner(0, 1, 1, "=B1*2");
+    l.poner(0, 2, 0, "ÁRBOL de pan");
+    Formato m; m.tipo = Formato::MONEDA;
+    l.ponerFormato(0, 0, 1, m);
+    int h2 = l.agregarHoja("Otra");
+    l.poner(h2, 0, 0, "pan dulce");
+
+    busqueda::Opciones o;
+    o.texto = "pan";
+    busqueda::Posicion r;
+    bool vuelta;
+    CHECK(busqueda::siguiente(l, o, {0, 0, 0}, false, r, vuelta));
+    CHECK_EQ(r.f, 1); CHECK_EQ(r.c, 0); CHECK(!vuelta);
+    CHECK(busqueda::siguiente(l, o, r, false, r, vuelta));
+    CHECK_EQ(r.f, 2);
+    CHECK(busqueda::siguiente(l, o, r, false, r, vuelta));   // da la vuelta: A1
+    CHECK_EQ(r.f, 0); CHECK(vuelta);
+    CHECK(busqueda::siguiente(l, o, {0, 0, 0}, true, r, vuelta));   // hacia atras desde A1: A3
+    CHECK_EQ(r.f, 2); CHECK(vuelta);
+    o.todasLasHojas = true;
+    CHECK(busqueda::siguiente(l, o, {0, 2, 0}, false, r, vuelta));
+    CHECK_EQ(r.h, h2);
+    o.todasLasHojas = false;
+
+    o.texto = "árbol";                                  // acentos sin distinguir mayusculas
+    CHECK(busqueda::coincide(l, o, 0, 2, 0));
+    o.mayusculas = true;
+    CHECK(!busqueda::coincide(l, o, 0, 2, 0));
+    o.mayusculas = false;
+    o.texto = "pan"; o.celdaEntera = true;
+    CHECK(busqueda::coincide(l, o, 0, 0, 0));
+    CHECK(!busqueda::coincide(l, o, 0, 1, 0));
+    o.celdaEntera = false;
+
+    o.texto = "$12";                                    // se busca lo que se ve
+    CHECK(busqueda::coincide(l, o, 0, 0, 1));
+    o.texto = "B1";
+    CHECK(!busqueda::coincide(l, o, 0, 1, 1));
+    o.enFormulas = true;                                // o lo escrito
+    CHECK(busqueda::coincide(l, o, 0, 1, 1));
+
+    // reemplazar: sin "en formulas" no se tocan las formulas
+    busqueda::Opciones q;
+    q.texto = "2";
+    int celdas;
+    CHECK_EQ(busqueda::reemplazarTodo(l, q, 0, "3", celdas), 1);
+    CHECK_EQ(l.crudo(0, 0, 1), std::string("13.5"));
+    CHECK_EQ(l.crudo(0, 1, 1), std::string("=B1*2"));
+    CHECK_EQ(num(l, 1, 1), 27.0);
+    q.texto = "PAN";
+    CHECK_EQ(busqueda::reemplazarTodo(l, q, 0, "trigo", celdas), 3);
+    CHECK_EQ(celdas, 3);
+    CHECK_EQ(l.crudo(0, 1, 0), std::string("trigoela"));
+    CHECK_EQ(l.crudo(0, 2, 0), std::string("ÁRBOL de trigo"));
+    CHECK_EQ(l.crudo(h2, 0, 0), std::string("pan dulce"));   // la otra hoja no
+    q.enFormulas = true;
+    q.texto = "B1";
+    CHECK_EQ(busqueda::reemplazarTodo(l, q, 0, "(B1+1)", celdas), 1);
+    CHECK_EQ(num(l, 1, 1), 29.0);
+    q.texto = "aa"; q.enFormulas = false;                // sin solaparse: "aaaa" -> 2
+    l.poner(0, 5, 0, "aaaa");
+    CHECK_EQ(busqueda::reemplazarTodo(l, q, 0, "a", celdas), 2);
+    CHECK_EQ(l.crudo(0, 5, 0), std::string("aa"));
 }

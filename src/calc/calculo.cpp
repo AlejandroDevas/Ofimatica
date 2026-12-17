@@ -162,6 +162,10 @@ void Calculo::construirMenu() {
         Fl::paste(*c->tabla_, 1);   // llega como FL_PASTE a la tabla
     }, this);
     menu_->add("Editar/Borrar contenido", FL_Delete, [](Fl_Widget*, void* v) { deMenu(v)->borrarSeleccion(); }, this, FL_MENU_DIVIDER);
+    menu_->add("Editar/Buscar...", FL_COMMAND + 'f', [](Fl_Widget*, void* v) { deMenu(v)->abrirBuscar(false); }, this);
+    menu_->add("Editar/Buscar siguiente", FL_F + 3, [](Fl_Widget*, void* v) { deMenu(v)->buscarSiguiente(false); }, this);
+    menu_->add("Editar/Buscar anterior", FL_SHIFT + FL_F + 3, [](Fl_Widget*, void* v) { deMenu(v)->buscarSiguiente(true); }, this);
+    menu_->add("Editar/Reemplazar...", FL_COMMAND + 'h', [](Fl_Widget*, void* v) { deMenu(v)->abrirBuscar(true); }, this, FL_MENU_DIVIDER);
     menu_->add("Editar/Rellenar hacia abajo", FL_COMMAND + 'd', [](Fl_Widget*, void* v) { deMenu(v)->rellenarHacia(true); }, this);
     menu_->add("Editar/Rellenar a la derecha", FL_COMMAND + 'r', [](Fl_Widget*, void* v) { deMenu(v)->rellenarHacia(false); }, this, FL_MENU_DIVIDER);
     menu_->add("Editar/Seleccionar todo", FL_COMMAND + 'a', [](Fl_Widget*, void* v) {
@@ -261,6 +265,7 @@ void Calculo::actualizarBarra() {
     if (tabla_->rangoMultiple()) etiqueta = Libro::nombreCelda(f1, c1) + ":" + Libro::nombreCelda(f2, c2);
     etiquetaCelda_->copy_label(etiqueta.c_str());
     entrada_->value(libro_.crudo(hoja(), f, c).c_str());
+    aviso_.clear();
     actualizarEstado();
 }
 
@@ -285,7 +290,7 @@ void Calculo::actualizarEstado() {
         if (numeros) textoEstado_ += "   Suma: " + libro_.numeroATexto(suma, general) +
                                      "   Promedio: " + libro_.numeroATexto(suma / numeros, general);
         textoEstado_ += "  ";
-    } else textoEstado_ = "";
+    } else textoEstado_ = aviso_.empty() ? "" : aviso_ + "  ";
     estado_->label(textoEstado_.c_str());
     estado_->redraw();
 }
@@ -729,4 +734,75 @@ void Calculo::estructura(bool filas, bool insertar) {
     if (!filas) tabla_->recargarAnchos();
     actualizarBarra();
     tabla_->redraw();
+}
+
+// ---- buscar y reemplazar -------------------------------------------------------------------
+
+void Calculo::abrirBuscar(bool conReemplazo) {
+    confirmarEdicion();
+    if (!buscar_) {
+        buscar_.reset(new DialogoBuscarCalc());
+        buscar_->alBuscar = [this](bool atras) { buscarSiguiente(atras); };
+        buscar_->alReemplazar = [this]() { reemplazarActual(); };
+        buscar_->alReemplazarTodo = [this]() { reemplazarTodo(); };
+    }
+    buscar_->mostrar(conReemplazo, window_);
+}
+
+bool Calculo::buscarSiguiente(bool atras) {
+    if (!buscar_ || !buscar_->hayBusqueda()) { abrirBuscar(false); return false; }
+    confirmarEdicion();
+    busqueda::Opciones o = buscar_->opciones();
+    busqueda::Posicion r;
+    bool vuelta;
+    if (!busqueda::siguiente(libro_, o, {hoja(), tabla_->filaSel(), tabla_->colSel()}, atras, r, vuelta)) {
+        fl_message("No se encontró «%s».", o.texto.c_str());
+        return false;
+    }
+    if (r.h != hoja()) cambiarHoja(r.h);
+    irA(r.f, r.c);
+    aviso_ = vuelta ? (atras ? "Se llegó al principio; se sigue desde el final." : "Se llegó al final; se sigue desde el principio.") : "";
+    actualizarEstado();
+    return true;
+}
+
+void Calculo::reemplazarActual() {
+    confirmarEdicion();
+    busqueda::Opciones o = buscar_->opciones();
+    int f = tabla_->filaSel(), c = tabla_->colSel(), veces;
+    std::string nuevo;
+    // la celda activa se reemplaza solo si coincide; si no, primero se busca
+    if (busqueda::coincide(libro_, o, hoja(), f, c) &&
+        busqueda::reemplazarEn(libro_, o, hoja(), f, c, buscar_->reemplazo(), nuevo, veces)) {
+        cambiar(f, c, f, c, [&]() { libro_.poner(hoja(), f, c, nuevo); });
+        actualizarBarra();
+        tabla_->redraw();
+    }
+    buscarSiguiente(false);
+}
+
+void Calculo::reemplazarTodo() {
+    confirmarEdicion();
+    busqueda::Opciones o = buscar_->opciones();
+    if (o.texto.empty()) return;
+    Cambio cb;
+    cb.hoja = hoja();
+    cb.f1 = cb.f2 = tabla_->filaSel();
+    cb.c1 = cb.c2 = tabla_->colSel();
+    cb.todoAntes = std::make_shared<Libro::Instantanea>(libro_.instantanea());
+    int celdas = 0;
+    int veces = busqueda::reemplazarTodo(libro_, o, hoja(), buscar_->reemplazo(), celdas);
+    if (veces == 0) {
+        fl_message(o.enFormulas ? "No se encontró «%s»." : "No se encontró «%s» fuera de las fórmulas.", o.texto.c_str());
+        return;
+    }
+    cb.todoDespues = std::make_shared<Libro::Instantanea>(libro_.instantanea());
+    deshacer_.push_back(std::move(cb));
+    rehacer_.clear();
+    gestor_->marcarModificado();
+    actualizarBarra();
+    tabla_->redraw();
+    aviso_ = "Se reemplazó " + std::to_string(veces) + (veces == 1 ? " vez" : " veces") + " en " +
+                   std::to_string(celdas) + (celdas == 1 ? " celda." : " celdas.");
+    actualizarEstado();
 }

@@ -95,6 +95,14 @@ se separan con `;`.
 - **Datos → Ordenar**: ordena el rango elegido por la columna de la celda activa. Si no
   hay rango, ordena toda la tabla. Si la primera fila tiene títulos, se respeta.
 
+### Buscar y reemplazar
+**Editar → Buscar** (Ctrl+F; siguiente con F3, anterior con Shift+F3) y
+**Reemplazar** (Ctrl+H). Se busca lo que se ve en la celda (por ejemplo `$12`).
+Con *Buscar en las fórmulas* se busca lo escrito (`=SUMA(B2:B9)`). Sin esa
+casilla, al reemplazar no se tocan las celdas con fórmula. Otras opciones:
+distinguir mayúsculas, celda entera y todas las hojas. *Todos* reemplaza de una
+vez, dice cuántos cambios hizo y se deshace con Ctrl+Z.
+
 ### Gráficos
 Elige un rango (por ejemplo, meses en la primera columna y ventas en las
 siguientes, con títulos en la primera fila) y usa **Datos → Gráfico del rango**

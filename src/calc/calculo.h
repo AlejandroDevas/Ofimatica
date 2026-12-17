@@ -10,6 +10,7 @@
 #include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Window.H>
 #include "gestor_archivo.h"
+#include "buscar_calc.h"
 #include "libro.h"
 #include "vista_tabla.h"
 
@@ -65,6 +66,8 @@ private:
     std::vector<Cambio> deshacer_, rehacer_;
     Copiado copiado_;
     std::string textoEstado_;
+    std::string aviso_;   // mensaje pasajero en la barra de estado (hasta moverse de celda)
+    std::unique_ptr<DialogoBuscarCalc> buscar_;
 
     static void cb_cambio(Fl_Widget*, void* v);
     static void cb_pestana(Fl_Widget* w, void* v);
@@ -106,6 +109,10 @@ private:
     void graficar();
     // Inserta o elimina las filas (o columnas) del rango elegido.
     void estructura(bool filas, bool insertar);
+    void abrirBuscar(bool conReemplazo);
+    bool buscarSiguiente(bool atras);   // false si no hay nada (avisa)
+    void reemplazarActual();
+    void reemplazarTodo();
 };
 
 #endif
