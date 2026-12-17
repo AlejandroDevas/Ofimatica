@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstring>
 #include <FL/Fl.H>
+#include <FL/Fl_Color_Chooser.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
@@ -184,12 +185,21 @@ void Calculo::construirMenu() {
     menu_->add("Formato/Moneda ($)", FL_COMMAND + FL_SHIFT + '4', [](Fl_Widget*, void* v) { deMenu(v)->ponerTipoFormato(Formato::MONEDA); }, this);
     menu_->add("Formato/Porcentaje (%)", FL_COMMAND + FL_SHIFT + '5', [](Fl_Widget*, void* v) { deMenu(v)->ponerTipoFormato(Formato::PORCENTAJE); }, this);
     menu_->add("Formato/Fecha", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerTipoFormato(Formato::FECHA); }, this, FL_MENU_DIVIDER);
+    menu_->add("Formato/Bordes/Todos", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerBordes(0); }, this);
+    menu_->add("Formato/Bordes/Contorno", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerBordes(1); }, this);
+    menu_->add("Formato/Bordes/Línea abajo", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerBordes(2); }, this);
+    menu_->add("Formato/Bordes/Quitar", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerBordes(3); }, this, FL_MENU_DIVIDER);
     menu_->add("Formato/Ancho de columna...", 0, [](Fl_Widget*, void* v) { deMenu(v)->anchoColumna(); }, this);
 
     menu_->add("Hoja/Insertar filas", FL_COMMAND + '+', [](Fl_Widget*, void* v) { deMenu(v)->estructura(true, true); }, this);
     menu_->add("Hoja/Eliminar filas", FL_COMMAND + '-', [](Fl_Widget*, void* v) { deMenu(v)->estructura(true, false); }, this);
     menu_->add("Hoja/Insertar columnas", FL_COMMAND + FL_SHIFT + '+', [](Fl_Widget*, void* v) { deMenu(v)->estructura(false, true); }, this);
     menu_->add("Hoja/Eliminar columnas", FL_COMMAND + FL_SHIFT + '-', [](Fl_Widget*, void* v) { deMenu(v)->estructura(false, false); }, this, FL_MENU_DIVIDER);
+    menu_->add("Hoja/Fijar primera fila", 0, [](Fl_Widget* w, void* v) {
+        Calculo* c = deMenu(v);
+        const Fl_Menu_Item* it = static_cast<Fl_Menu_Bar*>(w)->mvalue();
+        c->tabla_->fijarPrimeraFila(it && it->value());
+    }, this, FL_MENU_TOGGLE | FL_MENU_DIVIDER);
     menu_->add("Hoja/Nueva hoja", FL_SHIFT + FL_F + 11, [](Fl_Widget*, void* v) { deMenu(v)->nuevaHoja(); }, this);
     menu_->add("Hoja/Renombrar...", 0, [](Fl_Widget*, void* v) { deMenu(v)->renombrarHoja(); }, this);
     menu_->add("Hoja/Eliminar", 0, [](Fl_Widget*, void* v) { deMenu(v)->eliminarHoja(); }, this, FL_MENU_DIVIDER);
@@ -548,12 +558,8 @@ void Calculo::ordenar(bool ascendente) {
 void Calculo::alternarNegrita() {
     confirmarEdicion();
     int f1, c1, f2, c2;
-    tabla_->rango(f1, c1, f2, c2);
+    rangoAFormatear(f1, c1, f2, c2);
     bool poner = !libro_.formato(hoja(), tabla_->filaSel(), tabla_->colSel()).negrita;
-    int uf, uc;
-    libro_.areaUsada(hoja(), uf, uc);
-    f2 = std::min(f2, std::max(uf, f1));   // una columna entera no crea 65 536 celdas
-    c2 = std::min(c2, std::max(uc, c1));
     cambiar(f1, c1, f2, c2, [&]() {
         for (int f = f1; f <= f2; f++)
             for (int c = c1; c <= c2; c++) {
@@ -567,11 +573,7 @@ void Calculo::alternarNegrita() {
 void Calculo::ponerTipoFormato(Formato::Tipo t) {
     confirmarEdicion();
     int f1, c1, f2, c2;
-    tabla_->rango(f1, c1, f2, c2);
-    int uf, uc;
-    libro_.areaUsada(hoja(), uf, uc);
-    f2 = std::min(f2, std::max(uf, f1));
-    c2 = std::min(c2, std::max(uc, c1));
+    rangoAFormatear(f1, c1, f2, c2);
     cambiar(f1, c1, f2, c2, [&]() {
         for (int f = f1; f <= f2; f++)
             for (int c = c1; c <= c2; c++) {
@@ -583,10 +585,62 @@ void Calculo::ponerTipoFormato(Formato::Tipo t) {
     });
 }
 
+namespace {
+
+// Colores para elegir rapido (como en las hojas conocidas); "Otro..." abre el selector.
+struct ColorNombrado { const char* nombre; long rgb; };
+const ColorNombrado COLORES[] = {
+    {"Sin color", Formato::SIN_COLOR}, {"Amarillo", 0xFFF2A8}, {"Verde", 0xC6EFCE}, {"Celeste", 0xDDEBF7},
+    {"Naranja", 0xFCE4D6}, {"Gris", 0xE7E6E6}, {"Rojo", 0xC00000}, {"Azul", 0x1F4E79}, {"Negro", 0x000000},
+};
+const int CANT_COLORES = sizeof COLORES / sizeof COLORES[0];
+
+// Un desplegable de colores; si el actual no esta en la lista, se agrega como "Actual".
+class EleccionColor : public Fl_Choice {
+public:
+    EleccionColor(int x, int y, int w, int h, const char* l, long actual) : Fl_Choice(x, y, w, h, l), elegido_(actual) {
+        int sel = -1;
+        for (int i = 0; i < CANT_COLORES; i++) {
+            add(COLORES[i].nombre);
+            if (COLORES[i].rgb == actual) sel = i;
+        }
+        add("Otro...");
+        if (sel < 0) { add("Actual"); sel = CANT_COLORES + 1; }
+        value(sel);
+        callback([](Fl_Widget* w, void*) { static_cast<EleccionColor*>(w)->cambio(); });
+    }
+    long color() const { return elegido_; }
+
+private:
+    long elegido_;
+    void cambio() {
+        int v = value();
+        if (v < CANT_COLORES) { elegido_ = COLORES[v].rgb; return; }
+        if (v == CANT_COLORES) {   // Otro...
+            uchar r = 255, g = 255, b = 255;
+            if (elegido_ != Formato::SIN_COLOR) { r = (elegido_ >> 16) & 255; g = (elegido_ >> 8) & 255; b = elegido_ & 255; }
+            if (fl_color_chooser("Elegir color", r, g, b)) elegido_ = (long(r) << 16) | (long(g) << 8) | b;
+        }
+    }
+};
+
+}  // namespace
+
+void Calculo::rangoAFormatear(int& f1, int& c1, int& f2, int& c2) {
+    tabla_->rango(f1, c1, f2, c2);
+    // Una columna entera son 65 536 celdas: se recorta al area usada. Un rango
+    // normal (aunque este vacio, para ponerle fondo o bordes) se respeta.
+    if (static_cast<long>(f2 - f1 + 1) * (c2 - c1 + 1) <= 100000) return;
+    int uf, uc;
+    libro_.areaUsada(hoja(), uf, uc);
+    f2 = std::min(f2, std::max(uf, f1));
+    c2 = std::min(c2, std::max(uc, c1));
+}
+
 void Calculo::dialogoFormato() {
     confirmarEdicion();
     Formato actual = libro_.formato(hoja(), tabla_->filaSel(), tabla_->colSel());
-    Fl_Window d(320, 200, "Formato de celdas");
+    Fl_Window d(320, 270, "Formato de celdas");
     Fl_Choice tipo(110, 15, 190, 25, "Tipo:");
     tipo.add("General|Número|Porcentaje|Moneda|Fecha|Texto");
     tipo.value(actual.tipo);
@@ -599,8 +653,10 @@ void Calculo::dialogoFormato() {
     alin.value(actual.alineacion);
     Fl_Check_Button neg(110, 118, 190, 25, "Negrita");
     neg.value(actual.negrita);
-    Fl_Button cancelar(110, 160, 90, 28, "Cancelar");
-    Fl_Return_Button aceptar(210, 160, 90, 28, "Aceptar");
+    EleccionColor fondo(110, 150, 190, 25, "Fondo:", actual.fondo);
+    EleccionColor letra(110, 185, 190, 25, "Letra:", actual.colorLetra);
+    Fl_Button cancelar(110, 230, 90, 28, "Cancelar");
+    Fl_Return_Button aceptar(210, 230, 90, 28, "Aceptar");
     d.end();
     d.set_modal();
     int resultado = 0;
@@ -610,22 +666,50 @@ void Calculo::dialogoFormato() {
     while (d.shown()) Fl::wait();
     if (resultado != 1) return;
 
-    Formato nuevo;
-    nuevo.tipo = static_cast<Formato::Tipo>(tipo.value());
-    nuevo.decimales = static_cast<int>(dec.value());
-    nuevo.alineacion = static_cast<Formato::Alineacion>(alin.value());
-    nuevo.negrita = neg.value() != 0;
     int f1, c1, f2, c2;
-    tabla_->rango(f1, c1, f2, c2);
-    int uf, uc;
-    libro_.areaUsada(hoja(), uf, uc);
-    f2 = std::min(f2, std::max(uf, f1));
-    c2 = std::min(c2, std::max(uc, c1));
+    rangoAFormatear(f1, c1, f2, c2);
     cambiar(f1, c1, f2, c2, [&]() {
         for (int f = f1; f <= f2; f++)
-            for (int c = c1; c <= c2; c++) libro_.ponerFormato(hoja(), f, c, nuevo);
+            for (int c = c1; c <= c2; c++) {
+                Formato nuevo = libro_.formato(hoja(), f, c);   // los bordes de cada celda se quedan
+                nuevo.tipo = static_cast<Formato::Tipo>(tipo.value());
+                nuevo.decimales = static_cast<int>(dec.value());
+                nuevo.alineacion = static_cast<Formato::Alineacion>(alin.value());
+                nuevo.negrita = neg.value() != 0;
+                nuevo.fondo = fondo.color();
+                nuevo.colorLetra = letra.color();
+                libro_.ponerFormato(hoja(), f, c, nuevo);
+            }
     });
     actualizarBarra();
+    tabla_->redraw();
+}
+
+void Calculo::ponerBordes(int tipo) {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    rangoAFormatear(f1, c1, f2, c2);
+    const int TODOS = Formato::ARRIBA | Formato::ABAJO | Formato::IZQ | Formato::DER;
+    cambiar(f1, c1, f2, c2, [&]() {
+        for (int f = f1; f <= f2; f++)
+            for (int c = c1; c <= c2; c++) {
+                Formato fmt = libro_.formato(hoja(), f, c);
+                switch (tipo) {
+                    case 0: fmt.bordes = TODOS; break;               // todos
+                    case 1:                                          // contorno del rango
+                        fmt.bordes &= ~TODOS;
+                        if (f == f1) fmt.bordes |= Formato::ARRIBA;
+                        if (f == f2) fmt.bordes |= Formato::ABAJO;
+                        if (c == c1) fmt.bordes |= Formato::IZQ;
+                        if (c == c2) fmt.bordes |= Formato::DER;
+                        break;
+                    case 2: if (f == f2) fmt.bordes |= Formato::ABAJO; break;   // linea abajo
+                    default: fmt.bordes = 0;                         // quitar
+                }
+                libro_.ponerFormato(hoja(), f, c, fmt);
+            }
+    });
+    tabla_->redraw();
 }
 
 void Calculo::anchoColumna() {

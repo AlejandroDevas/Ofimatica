@@ -85,6 +85,10 @@ se separan con `;`.
 ### Formato, hojas y datos
 - **Formato → Celdas** (Ctrl+1): número con decimales, porcentaje, moneda,
   fecha, texto; alineación y negrita. Atajos: Ctrl+B negrita, Ctrl+Shift+4 moneda, Ctrl+Shift+5 porcentaje.
+- **Colores y bordes**: en **Formato → Celdas** se eligen el color de fondo y el de
+  la letra; **Formato → Bordes** pone líneas a todas las celdas, solo al contorno
+  del rango o solo abajo, y las quita.
+- **Hoja → Fijar primera fila**: los títulos quedan a la vista al bajar por la tabla.
 - Ancho de columna: arrastra el borde de la letra de la columna, o **Formato → Ancho de columna**.
 - **Hoja → Insertar / Eliminar filas** (Ctrl++ y Ctrl+-) y columnas (con Shift):
   actúan sobre las filas o columnas del rango elegido, y también están en el menú del

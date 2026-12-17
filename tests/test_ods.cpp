@@ -125,3 +125,47 @@ PRUEBA("xlsx: textos, numeros, formulas compartidas y formatos") {
     CHECK(aviso.find("1 fórmulas") != std::string::npos);
     archivo::borrar(ruta);
 }
+
+PRUEBA("ods y xlsx: colores y bordes") {
+    Libro l;
+    Formato f;
+    f.fondo = 0xFFEE88;
+    f.colorLetra = 0xC00000;
+    f.bordes = Formato::ARRIBA | Formato::ABAJO | Formato::IZQ | Formato::DER;
+    l.poner(0, 0, 0, "título");
+    l.ponerFormato(0, 0, 0, f);
+    Formato g;
+    g.bordes = Formato::ABAJO;
+    l.ponerFormato(0, 1, 2, g);   // una celda vacia con borde: tambien se guarda
+    std::string ruta = "/tmp/prueba_colores.ods", error, aviso;
+    CHECK(formatos::guardarOds(l, ruta, error));
+    Libro r;
+    CHECK(formatos::abrirOds(ruta, r, error, aviso));
+    CHECK(r.formato(0, 0, 0) == f);
+    CHECK_EQ(r.formato(0, 1, 2).bordes, static_cast<int>(Formato::ABAJO));
+    CHECK_EQ(r.formato(0, 1, 1).bordes, 0);
+    archivo::borrar(ruta);
+
+    std::string wb = "<workbook><sheets><sheet name=\"H\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
+    std::string rels = "<Relationships><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/></Relationships>";
+    std::string st = "<styleSheet><fonts><font/><font><b/><color rgb=\"FF1F4E79\"/></font><font><color theme=\"1\"/></font></fonts>"
+                     "<fills><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+                     "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDDEBF7\"/></patternFill></fill></fills>"
+                     "<borders><border/><border><left style=\"thin\"/><right/><top style=\"medium\"><color auto=\"1\"/></top><bottom style=\"none\"/></border></borders>"
+                     "<cellXfs><xf/><xf fontId=\"1\" fillId=\"2\" borderId=\"1\"/><xf fontId=\"2\" fillId=\"1\"/></cellXfs></styleSheet>";
+    std::string s1 = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t>x</t></is></c>"
+                     "<c r=\"B1\" s=\"2\"><v>1</v></c></row></sheetData></worksheet>";
+    archivo::escribir(ruta = "/tmp/prueba_colores.xlsx", zip::crear({{"xl/workbook.xml", wb, true}, {"xl/_rels/workbook.xml.rels", rels, true},
+                                                                     {"xl/styles.xml", st, true}, {"xl/worksheets/sheet1.xml", s1, true}}));
+    Libro x;
+    CHECK(formatos::abrirXlsx(ruta, x, error, aviso));
+    const Formato& a = x.formato(0, 0, 0);
+    CHECK(a.negrita);
+    CHECK_EQ(a.colorLetra, 0x1F4E79L);
+    CHECK_EQ(a.fondo, 0xDDEBF7L);
+    CHECK_EQ(a.bordes, static_cast<int>(Formato::IZQ | Formato::ARRIBA));
+    const Formato& b = x.formato(0, 0, 1);           // color de tema y patron gris: sin color
+    CHECK_EQ(b.colorLetra, static_cast<long>(Formato::SIN_COLOR));
+    CHECK_EQ(b.fondo, static_cast<long>(Formato::SIN_COLOR));
+    archivo::borrar(ruta);
+}

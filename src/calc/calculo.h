@@ -96,6 +96,8 @@ private:
     void rellenar(int hastaF, int hastaC);
     void rellenarHacia(bool abajo);
     void dialogoFormato();
+    void rangoAFormatear(int& f1, int& c1, int& f2, int& c2);   // el rango elegido, recortado si es enorme
+    void ponerBordes(int tipo);   // 0 todos, 1 contorno, 2 linea abajo, 3 quitar
     void alternarNegrita();
     void ponerTipoFormato(Formato::Tipo t);
     void anchoColumna();

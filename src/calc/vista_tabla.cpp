@@ -49,6 +49,92 @@ void VistaTabla::recargarAnchos() {
     redraw();
 }
 
+// Una celda: fondo, texto con su formato, bordes, seleccion y asa.
+void VistaTabla::dibujarCelda(int R, int C, int X, int Y, int W, int H) {
+    int f1, c1, f2, c2;
+    rango(f1, c1, f2, c2);
+    bool enRango = R >= f1 && R <= f2 && C >= c1 && C <= c2;
+    bool activa = R == fSel_ && C == cSel_;
+    bool enRelleno = false;
+    if (rellenando_) {
+        int a = std::min(f1, fRell_), b = std::max(f2, fRell_), p = std::min(c1, cRell_), q = std::max(c2, cRell_);
+        enRelleno = R >= a && R <= b && C >= p && C <= q && !enRango;
+    }
+    const Formato& fmt = libro_->formato(hoja_, R, C);
+    auto rgb = [](long c) { return fl_rgb_color((c >> 16) & 255, (c >> 8) & 255, c & 255); };
+    fl_push_clip(X, Y, W, H);
+    Fl_Color fondo = fmt.fondo != Formato::SIN_COLOR ? rgb(fmt.fondo) : FL_WHITE;
+    if (enRango && !activa) fondo = fl_color_average(fondo, FL_SELECTION_COLOR, 0.80f);
+    else if (enRelleno) fondo = fl_color_average(fondo, FL_SELECTION_COLOR, 0.92f);
+    fl_color(fondo);
+    fl_rectf(X, Y, W, H);
+
+    std::string texto = libro_->mostrar(hoja_, R, C);
+    if (!texto.empty()) {
+        Valor v = libro_->valor(hoja_, R, C);
+        fl_font(fmt.negrita ? FL_HELVETICA_BOLD : FL_HELVETICA, 14);
+        fl_color(v.tipo == Valor::ERROR ? FL_RED : (fmt.colorLetra != Formato::SIN_COLOR ? rgb(fmt.colorLetra) : FL_BLACK));
+        Fl_Align alinear = FL_ALIGN_LEFT;
+        switch (fmt.alineacion) {
+            case Formato::IZQUIERDA: alinear = FL_ALIGN_LEFT; break;
+            case Formato::CENTRO: alinear = FL_ALIGN_CENTER; break;
+            case Formato::DERECHA: alinear = FL_ALIGN_RIGHT; break;
+            default:
+                if (v.tipo == Valor::NUMERO) alinear = FL_ALIGN_RIGHT;
+                else if (v.tipo == Valor::ERROR || v.tipo == Valor::LOGICO) alinear = FL_ALIGN_CENTER;
+        }
+        // un numero que no cabe se muestra como ### (como en todas las hojas)
+        if (v.tipo == Valor::NUMERO && fl_width(texto.c_str()) > W - 6) texto = std::string(std::max(1, (W - 6) / 8), '#');
+        // el ultimo 0 desactiva los "@simbolos" de FLTK
+        fl_draw(texto.c_str(), X + 3, Y, W - 6, H, alinear | FL_ALIGN_CLIP, 0, 0);
+    }
+    fl_color(FL_LIGHT2);
+    fl_rect(X, Y, W, H);
+    // bordes de la celda (encima de la cuadricula)
+    if (fmt.bordes) {
+        fl_color(FL_BLACK);
+        if (fmt.bordes & Formato::ARRIBA) fl_xyline(X, Y, X + W - 1);
+        if (fmt.bordes & Formato::ABAJO) fl_xyline(X, Y + H - 1, X + W - 1);
+        if (fmt.bordes & Formato::IZQ) fl_yxline(X, Y, Y + H - 1);
+        if (fmt.bordes & Formato::DER) fl_yxline(X + W - 1, Y, Y + H - 1);
+    }
+    // borde del rango
+    fl_color(FL_SELECTION_COLOR);
+    if (enRango) {
+        if (R == f1) fl_xyline(X, Y, X + W - 1);
+        if (R == f2) fl_xyline(X, Y + H - 1, X + W - 1);
+        if (C == c1) fl_yxline(X, Y, Y + H - 1);
+        if (C == c2) fl_yxline(X + W - 1, Y, Y + H - 1);
+    }
+    if (activa) { fl_rect(X, Y, W, H); fl_rect(X + 1, Y + 1, W - 2, H - 2); }
+    if (R == f2 && C == c2) fl_rectf(X + W - ASA, Y + H - ASA, ASA, ASA);   // asa
+    fl_pop_clip();
+}
+
+void VistaTabla::fijarPrimeraFila(bool si) {
+    if (si == fija_) return;
+    fija_ = si;
+    col_header_height(si ? 2 * ALTO_FILA : ALTO_FILA);
+    row_height(0, si ? 0 : ALTO_FILA);
+    redraw();
+}
+
+void VistaTabla::draw() {
+    Fl_Table::draw();
+    if (!fija_) return;
+    // la esquina de arriba a la izquierda (tix/tiy: donde empiezan los datos): el
+    // numero de la fila fija, debajo del espacio de las letras
+    int x0 = tix - row_header_width(), y0 = tiy - ALTO_FILA;
+    bool activa = fSel_ == 0 || fAnc_ == 0;
+    fl_push_clip(x0, tiy - col_header_height(), row_header_width(), col_header_height());
+    fl_draw_box(FL_THIN_UP_BOX, x0, y0, row_header_width(), ALTO_FILA,
+                activa ? fl_color_average(FL_SELECTION_COLOR, FL_GRAY, 0.35f) : FL_GRAY);
+    fl_color(FL_BLACK);
+    fl_font(activa ? FL_HELVETICA_BOLD : FL_HELVETICA, 13);
+    fl_draw("1", x0, y0, row_header_width(), ALTO_FILA, FL_ALIGN_CENTER, 0, 0);
+    fl_pop_clip();
+}
+
 void VistaTabla::guardarAnchos() {
     // solo puede haber cambiado una columna visible
     int r1, r2, c1, c2;
@@ -88,6 +174,7 @@ void VistaTabla::rango(int& f1, int& c1, int& f2, int& c2) const {
 void VistaTabla::asegurarVisible(int fila, int col) {
     int r1, r2, c1, c2;
     visible_cells(r1, r2, c1, c2);
+    if (fija_ && fila == 0) r1 = 0;   // la fila fija siempre esta a la vista: no mover
     if (fila < r1) row_position(fila);
     else if (fila >= r2) row_position(std::max(0, fila - tih / ALTO_FILA + 1));
     if (col < c1) {
@@ -144,6 +231,10 @@ void VistaTabla::draw_cell(TableContext contexto, int R, int C, int X, int Y, in
     case CONTEXT_ROW_HEADER: {
         bool activa = (contexto == CONTEXT_COL_HEADER) ? (C >= c1 && C <= c2) : (R >= f1 && R <= f2);
         std::string etiqueta = contexto == CONTEXT_COL_HEADER ? Formula::nombreColumna(C) : std::to_string(R + 1);
+        if (contexto == CONTEXT_COL_HEADER && fija_) {   // debajo de la letra, la fila 1 fija
+            dibujarCelda(0, C, X, Y + ALTO_FILA, W, H - ALTO_FILA);
+            H = ALTO_FILA;
+        }
         fl_push_clip(X, Y, W, H);
         fl_draw_box(FL_THIN_UP_BOX, X, Y, W, H, activa ? fl_color_average(FL_SELECTION_COLOR, FL_GRAY, 0.35f) : FL_GRAY);
         fl_color(FL_BLACK);
@@ -153,56 +244,10 @@ void VistaTabla::draw_cell(TableContext contexto, int R, int C, int X, int Y, in
         return;
     }
 
-    case CONTEXT_CELL: {
-        bool enRango = R >= f1 && R <= f2 && C >= c1 && C <= c2;
-        bool activa = R == fSel_ && C == cSel_;
-        bool enRelleno = false;
-        if (rellenando_) {
-            int a = std::min(f1, fRell_), b = std::max(f2, fRell_), p = std::min(c1, cRell_), q = std::max(c2, cRell_);
-            enRelleno = R >= a && R <= b && C >= p && C <= q && !enRango;
-        }
-        fl_push_clip(X, Y, W, H);
-        Fl_Color fondo = FL_WHITE;
-        if (enRango && !activa) fondo = fl_color_average(FL_WHITE, FL_SELECTION_COLOR, 0.80f);
-        else if (enRelleno) fondo = fl_color_average(FL_WHITE, FL_SELECTION_COLOR, 0.92f);
-        fl_color(fondo);
-        fl_rectf(X, Y, W, H);
-
-        std::string texto = libro_->mostrar(hoja_, R, C);
-        if (!texto.empty()) {
-            Valor v = libro_->valor(hoja_, R, C);
-            const Formato& fmt = libro_->formato(hoja_, R, C);
-            fl_font(fmt.negrita ? FL_HELVETICA_BOLD : FL_HELVETICA, 14);
-            fl_color(v.tipo == Valor::ERROR ? FL_RED : FL_BLACK);
-            Fl_Align alinear = FL_ALIGN_LEFT;
-            switch (fmt.alineacion) {
-                case Formato::IZQUIERDA: alinear = FL_ALIGN_LEFT; break;
-                case Formato::CENTRO: alinear = FL_ALIGN_CENTER; break;
-                case Formato::DERECHA: alinear = FL_ALIGN_RIGHT; break;
-                default:
-                    if (v.tipo == Valor::NUMERO) alinear = FL_ALIGN_RIGHT;
-                    else if (v.tipo == Valor::ERROR || v.tipo == Valor::LOGICO) alinear = FL_ALIGN_CENTER;
-            }
-            // un numero que no cabe se muestra como ### (como en todas las hojas)
-            if (v.tipo == Valor::NUMERO && fl_width(texto.c_str()) > W - 6) texto = std::string(std::max(1, (W - 6) / 8), '#');
-            // el ultimo 0 desactiva los "@simbolos" de FLTK
-            fl_draw(texto.c_str(), X + 3, Y, W - 6, H, alinear | FL_ALIGN_CLIP, 0, 0);
-        }
-        fl_color(FL_LIGHT2);
-        fl_rect(X, Y, W, H);
-        // borde del rango
-        fl_color(FL_SELECTION_COLOR);
-        if (enRango) {
-            if (R == f1) fl_xyline(X, Y, X + W - 1);
-            if (R == f2) fl_xyline(X, Y + H - 1, X + W - 1);
-            if (C == c1) fl_yxline(X, Y, Y + H - 1);
-            if (C == c2) fl_yxline(X + W - 1, Y, Y + H - 1);
-        }
-        if (activa) { fl_rect(X, Y, W, H); fl_rect(X + 1, Y + 1, W - 2, H - 2); }
-        if (R == f2 && C == c2) fl_rectf(X + W - ASA, Y + H - ASA, ASA, ASA);   // asa
-        fl_pop_clip();
+    case CONTEXT_CELL:
+        if (fija_ && R == 0) return;   // la primera fila fija se dibuja en el encabezado
+        dibujarCelda(R, C, X, Y, W, H);
         return;
-    }
     default:
         return;
     }
@@ -308,6 +353,11 @@ int VistaTabla::handle(int e) {
             if (alMover) alMover(R, C, (Fl::event_state() & FL_SHIFT) != 0);
             if (Fl::event_clicks() > 0 && alEditar) alEditar();   // doble clic
             else arrastrando_ = true;
+            return 1;
+        }
+        if (ctx == CONTEXT_COL_HEADER && fija_ && Fl::event_y() >= tiy - ALTO_FILA && alMover) {   // la fila fija
+            alMover(0, C, (Fl::event_state() & FL_SHIFT) != 0);
+            if (Fl::event_clicks() > 0 && alEditar) alEditar();
             return 1;
         }
         if (ctx == CONTEXT_COL_HEADER && alMover) {   // columna entera (hasta el area usada)

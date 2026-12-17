@@ -47,6 +47,20 @@ double serialDeIso(const std::string& s) {
 
 double anchoPxDe(const std::string& medida) { return odf::aPuntos(medida) / 0.75; }   // 96 ppp
 
+// "#RRGGBB" <-> 0xRRGGBB ("transparent" o cualquier otra cosa: sin color)
+std::string colorOdf(long c) {
+    char b[8];
+    std::snprintf(b, sizeof b, "#%06lx", static_cast<unsigned long>(c) & 0xffffff);
+    return b;
+}
+
+long colorDeOdf(const std::string& s) {
+    if (s.size() != 7 || s[0] != '#') return Formato::SIN_COLOR;
+    char* fin = nullptr;
+    long v = std::strtol(s.c_str() + 1, &fin, 16);
+    return (fin && *fin == 0) ? v : Formato::SIN_COLOR;
+}
+
 // ---- escritura ----------------------------------------------------------------------
 
 struct Estilos {
@@ -56,7 +70,8 @@ struct Estilos {
 
     static std::string claveDe(const Formato& f) {
         return std::to_string(f.tipo) + "/" + std::to_string(f.decimales) + "/" +
-               std::to_string(f.alineacion) + "/" + (f.negrita ? "b" : "");
+               std::to_string(f.alineacion) + "/" + (f.negrita ? "b" : "") + "/" + std::to_string(f.fondo) + "/" +
+               std::to_string(f.colorLetra) + "/" + std::to_string(f.bordes);
     }
     std::string celda(const Formato& f) {
         if (f == Formato()) return "";
@@ -190,13 +205,28 @@ bool guardarOds(Libro& libro, const std::string& ruta, std::string& error) {
         w.abrir("style:style").attr("style:name", par.first).attr("style:family", "table-cell")
          .attr("style:parent-style-name", "Default");
         if (f.tipo != Formato::GENERAL) w.attr("style:data-style-name", ns);
+        // el orden de los hijos lo fija el esquema: celda, parrafo, texto
+        if (f.alineacion != Formato::AUTO || f.fondo != Formato::SIN_COLOR || f.bordes) {
+            w.abrir("style:table-cell-properties");
+            if (f.alineacion != Formato::AUTO) w.attr("style:text-align-source", "fix");
+            if (f.fondo != Formato::SIN_COLOR) w.attr("fo:background-color", colorOdf(f.fondo));
+            const char* linea = "0.06pt solid #000000";
+            if (f.bordes & Formato::ARRIBA) w.attr("fo:border-top", linea);
+            if (f.bordes & Formato::ABAJO) w.attr("fo:border-bottom", linea);
+            if (f.bordes & Formato::IZQ) w.attr("fo:border-left", linea);
+            if (f.bordes & Formato::DER) w.attr("fo:border-right", linea);
+            w.cerrar();
+        }
         if (f.alineacion != Formato::AUTO) {
             const char* a = f.alineacion == Formato::IZQUIERDA ? "start" : (f.alineacion == Formato::CENTRO ? "center" : "end");
-            w.abrir("style:table-cell-properties").attr("style:text-align-source", "fix").cerrar();
             w.abrir("style:paragraph-properties").attr("fo:text-align", a).cerrar();
         }
-        if (f.negrita) w.abrir("style:text-properties").attr("fo:font-weight", "bold")
-                        .attr("style:font-weight-asian", "bold").attr("style:font-weight-complex", "bold").cerrar();
+        if (f.negrita || f.colorLetra != Formato::SIN_COLOR) {
+            w.abrir("style:text-properties");
+            if (f.colorLetra != Formato::SIN_COLOR) w.attr("fo:color", colorOdf(f.colorLetra));
+            if (f.negrita) w.attr("fo:font-weight", "bold").attr("style:font-weight-asian", "bold").attr("style:font-weight-complex", "bold");
+            w.cerrar();
+        }
         w.cerrar();
     }
     w.cerrar();   // automatic-styles
@@ -310,8 +340,25 @@ struct LectorOds {
                 if (padre != celdas.end()) f = padre->second;
                 auto num = numeros.find(n.attr("style:data-style-name", ""));
                 if (num != numeros.end()) { f.tipo = num->second.tipo; f.decimales = num->second.decimales; }
-                if (const xml::Nodo* t = n.hijo("style:text-properties"))
+                if (const xml::Nodo* t = n.hijo("style:text-properties")) {
                     if (t->attr("fo:font-weight", "") == "bold") f.negrita = true;
+                    long c = colorDeOdf(t->attr("fo:color", ""));
+                    if (c != Formato::SIN_COLOR) f.colorLetra = c;
+                }
+                if (const xml::Nodo* t = n.hijo("style:table-cell-properties")) {
+                    long c = colorDeOdf(t->attr("fo:background-color", ""));
+                    if (c != Formato::SIN_COLOR) f.fondo = c;
+                    // "fo:border" pone los cuatro lados; "none" o un ancho 0 no es borde
+                    auto hay = [&](const char* a) {
+                        std::string b = t->attr(a, "");
+                        return !b.empty() && b != "none" && b.find("hidden") == std::string::npos;
+                    };
+                    if (hay("fo:border")) f.bordes = Formato::ARRIBA | Formato::ABAJO | Formato::IZQ | Formato::DER;
+                    if (hay("fo:border-top")) f.bordes |= Formato::ARRIBA;
+                    if (hay("fo:border-bottom")) f.bordes |= Formato::ABAJO;
+                    if (hay("fo:border-left")) f.bordes |= Formato::IZQ;
+                    if (hay("fo:border-right")) f.bordes |= Formato::DER;
+                }
                 if (const xml::Nodo* p = n.hijo("style:paragraph-properties")) {
                     std::string a = p->attr("fo:text-align", "");
                     if (a == "start" || a == "left") f.alineacion = Formato::IZQUIERDA;
@@ -401,6 +448,13 @@ struct LectorOds {
             for (const xml::Nodo& c : r->hijos)
                 if ((c.nombre == "table:table-cell" || c.nombre == "table:covered-table-cell") &&
                     (!c.hijos.empty() || c.attr("office:value-type") || c.attr("table:formula"))) tieneAlgo = true;
+            // una fila con celdas vacias pero con formato (bordes, fondo) tambien cuenta,
+            // salvo que se repita mucho: eso es formato de columnas enteras
+            if (!tieneAlgo && repFilas <= 64)
+                for (const xml::Nodo& c : r->hijos) {
+                    auto it = celdas.find(c.attr("table:style-name", ""));
+                    if (it != celdas.end() && !(it->second == Formato())) tieneAlgo = true;
+                }
             if (!tieneAlgo) { fila += repFilas; continue; }   // LibreOffice repite filas vacias hasta 1 048 576
             for (int k = 0; k < repFilas; k++, fila++) {
                 int c = 0;

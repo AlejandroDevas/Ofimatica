@@ -18,9 +18,16 @@ struct Formato {
     int decimales = 2;
     Alineacion alineacion = AUTO;
     bool negrita = false;
+    // colores como 0xRRGGBB; SIN_COLOR = el de siempre (fondo blanco, letra negra)
+    static constexpr long SIN_COLOR = -1;
+    long fondo = SIN_COLOR;
+    long colorLetra = SIN_COLOR;
+    enum Borde { ARRIBA = 1, ABAJO = 2, IZQ = 4, DER = 8 };
+    int bordes = 0;   // lineas finas negras en esos lados
 
     bool operator==(const Formato& o) const {
-        return tipo == o.tipo && decimales == o.decimales && alineacion == o.alineacion && negrita == o.negrita;
+        return tipo == o.tipo && decimales == o.decimales && alineacion == o.alineacion && negrita == o.negrita &&
+               fondo == o.fondo && colorLetra == o.colorLetra && bordes == o.bordes;
     }
     bool operator!=(const Formato& o) const { return !(*this == o); }
 };

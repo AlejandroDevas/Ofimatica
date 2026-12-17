@@ -34,7 +34,10 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
   recorre la lista completa de rangos.
 - [x] 7. Hoja: al renombrar una hoja, reescribir las fórmulas desde su árbol
   compilado, en lugar de reemplazar texto.
-- [ ] 8. Hoja: bordes, colores, combinar celdas y fijar la primera fila (también en ODS y XLSX).
+- [x] 8. Hoja: bordes, colores de fondo y de letra (en ODS de ida y vuelta y
+  leídos de XLSX) y fijar la primera fila. Pendiente: combinar celdas (Fl_Table
+  dibuja celda por celda; haría falta reescribir el dibujo y la navigación) y
+  guardar en el archivo que la fila está fija.
 - [x] 9. Arranque: se investigó. Los 65 536 filas cuestan 15 ms; el resto es
   cargar bibliotecas (~70 ms) y la primera fuente de Xft/fontconfig (~70 ms),
   igual en los cuatro programas. La medición anterior no esperaba al primer

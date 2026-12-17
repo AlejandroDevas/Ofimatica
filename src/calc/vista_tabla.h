@@ -17,7 +17,10 @@ public:
 
     int hoja() const { return hoja_; }
     void ponerHoja(int h);                 // cambia de hoja y aplica sus anchos de columna
-    void recargarAnchos();                 // relee los anchos sin mover la seleccion ni el desplazamiento
+    void recargarAnchos();
+    // La fila 1 queda siempre a la vista (se dibuja debajo de las letras).
+    void fijarPrimeraFila(bool si);
+    bool primeraFilaFija() const { return fija_; }                 // relee los anchos sin mover la seleccion ni el desplazamiento
 
     int filaSel() const { return fSel_; }
     int colSel() const { return cSel_; }
@@ -39,6 +42,7 @@ public:
 
 protected:
     void draw_cell(TableContext contexto, int R, int C, int X, int Y, int W, int H) override;
+    void draw() override;
 
 private:
     Libro* libro_;
@@ -46,6 +50,8 @@ private:
     int fSel_ = 0, cSel_ = 0, fAnc_ = 0, cAnc_ = 0;
     bool arrastrando_ = false;        // arrastre de seleccion con el raton
     bool rellenando_ = false;         // arrastre del asa
+    bool fija_ = false;               // primera fila fija
+    void dibujarCelda(int R, int C, int X, int Y, int W, int H);
     int fRell_ = 0, cRell_ = 0;       // hasta donde llega el relleno
 
     bool teclado();

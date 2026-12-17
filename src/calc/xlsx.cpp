@@ -99,12 +99,49 @@ struct LectorXlsx {
         if (const xml::Nodo* nf = raiz.hijo("numFmts"))
             for (const xml::Nodo& n : nf->hijos)
                 if (n.nombre == "numFmt") codigos[std::atoi(n.attr("numFmtId", "0").c_str())] = n.attr("formatCode", "");
+        // "FFRRGGBB" (ARGB) -> 0xRRGGBB. Los colores del tema (theme="4") no se
+        // resuelven sin leer el tema: quedan sin color.
+        auto color = [](const xml::Nodo* c) -> long {
+            if (!c) return Formato::SIN_COLOR;
+            std::string rgb = c->attr("rgb", "");
+            if (rgb.size() == 8) rgb = rgb.substr(2);
+            if (rgb.size() != 6) return Formato::SIN_COLOR;
+            char* fin = nullptr;
+            long v = std::strtol(rgb.c_str(), &fin, 16);
+            return (fin && *fin == 0) ? v : Formato::SIN_COLOR;
+        };
         std::vector<bool> negritas;
+        std::vector<long> coloresLetra;
         if (const xml::Nodo* fs = raiz.hijo("fonts"))
             for (const xml::Nodo& f : fs->hijos)
                 if (f.nombre == "font") {
                     const xml::Nodo* b = f.hijo("b");
                     negritas.push_back(b && b->attr("val", "1") != "0" && b->attr("val", "1") != "false");
+                    long c = color(f.hijo("color"));
+                    coloresLetra.push_back(c == 0 ? Formato::SIN_COLOR : c);   // negro explicito = el de siempre
+                }
+        std::vector<long> fondos;
+        if (const xml::Nodo* fs = raiz.hijo("fills"))
+            for (const xml::Nodo& f : fs->hijos)
+                if (f.nombre == "fill") {
+                    const xml::Nodo* p = f.hijo("patternFill");
+                    bool solido = p && p->attr("patternType", "") == "solid";
+                    fondos.push_back(solido ? color(p->hijo("fgColor")) : Formato::SIN_COLOR);
+                }
+        std::vector<int> bordes;
+        if (const xml::Nodo* bs = raiz.hijo("borders"))
+            for (const xml::Nodo& b : bs->hijos)
+                if (b.nombre == "border") {
+                    int m = 0;
+                    auto lado = [&](const char* n, int bit) {
+                        const xml::Nodo* x = b.hijo(n);
+                        if (x && !x->attr("style", "").empty() && x->attr("style", "") != "none") m |= bit;
+                    };
+                    lado("top", Formato::ARRIBA);
+                    lado("bottom", Formato::ABAJO);
+                    lado("left", Formato::IZQ);
+                    lado("right", Formato::DER);
+                    bordes.push_back(m);
                 }
         if (const xml::Nodo* xfs = raiz.hijo("cellXfs"))
             for (const xml::Nodo& xf : xfs->hijos) {
@@ -112,7 +149,11 @@ struct LectorXlsx {
                 int id = std::atoi(xf.attr("numFmtId", "0").c_str());
                 Formato f = formatoDeCodigo(id, codigos.count(id) ? codigos[id] : "");
                 size_t fuente = static_cast<size_t>(std::atoi(xf.attr("fontId", "0").c_str()));
-                if (fuente < negritas.size()) f.negrita = negritas[fuente];
+                if (fuente < negritas.size()) { f.negrita = negritas[fuente]; f.colorLetra = coloresLetra[fuente]; }
+                size_t relleno = static_cast<size_t>(std::atoi(xf.attr("fillId", "0").c_str()));
+                if (relleno < fondos.size()) f.fondo = fondos[relleno];
+                size_t borde = static_cast<size_t>(std::atoi(xf.attr("borderId", "0").c_str()));
+                if (borde < bordes.size()) f.bordes = bordes[borde];
                 if (const xml::Nodo* al = xf.hijo("alignment")) {
                     std::string h = al->attr("horizontal", "");
                     if (h == "left") f.alineacion = Formato::IZQUIERDA;
