@@ -2,23 +2,42 @@
 #include <FL/Fl.H>
 #include <FL/Fl_File_Chooser.H>
 #include <FL/fl_ask.H>
-#include <FL/filename.H>
-#include <fstream>
+#include <FL/fl_draw.H>
+#include <dirent.h>
+#include <signal.h>
+#include <unistd.h>
+#include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <ctime>
+#include "archivo.h"
+#include "config.h"
 
-GestorArchivo::GestorArchivo(Fl_Window* ventana, const std::string& tituloBase,
-                             const std::string& filtro, ObtenerTexto obtener, PonerTexto poner)
-    : ventana_(ventana), tituloBase_(tituloBase), filtro_(filtro),
-      obtener_(std::move(obtener)), poner_(std::move(poner)) {
+GestorArchivo::GestorArchivo(Fl_Window* ventana, const std::string& tituloBase, const std::string& idModulo,
+                             std::vector<Formato> formatos, std::function<void()> limpiar)
+    : ventana_(ventana), tituloBase_(tituloBase), idModulo_(idModulo),
+      formatos_(std::move(formatos)), limpiar_(std::move(limpiar)) {
     ventana_->callback(cb_salir, this);  // la X de la ventana tambien pregunta por cambios
     actualizarTitulo();
+    programarAutoguardado();
+}
+
+GestorArchivo::~GestorArchivo() {
+    Fl::remove_timeout(cb_autoguardar, this);
 }
 
 void GestorArchivo::agregarMenuArchivo(Fl_Menu_Bar* menu) {
+    menu_ = menu;
     menu->add("Archivo/Nuevo",        FL_COMMAND + 'n',            cb_nuevo,       this);
-    menu->add("Archivo/Abrir",        FL_COMMAND + 'o',            cb_abrir,       this);
+    menu->add("Archivo/Abrir...",     FL_COMMAND + 'o',            cb_abrir,       this);
+    menu->add("Archivo/Recientes",    0, nullptr, nullptr, FL_SUBMENU);
     menu->add("Archivo/Guardar",      FL_COMMAND + 's',            cb_guardar,     this);
-    menu->add("Archivo/Guardar como", FL_COMMAND + FL_SHIFT + 's', cb_guardarComo, this, FL_MENU_DIVIDER);
-    menu->add("Archivo/Salir",        FL_COMMAND + 'q',            cb_salir,       this);
+    menu->add("Archivo/Guardar como...", FL_COMMAND + FL_SHIFT + 's', cb_guardarComo, this, FL_MENU_DIVIDER);
+    actualizarRecientes();
+}
+
+void GestorArchivo::agregarSalir(Fl_Menu_Bar* menu) {
+    menu->add("Archivo/Salir", FL_COMMAND + 'q', cb_salir, this);
 }
 
 // ---- callbacks estaticos -------------------------------------------------
@@ -34,82 +53,190 @@ void GestorArchivo::cb_salir(Fl_Widget*, void* v) {
     static_cast<GestorArchivo*>(v)->salir();
 }
 
+void GestorArchivo::cb_reciente(Fl_Widget*, void* v) {
+    Reciente* r = static_cast<Reciente*>(v);
+    GestorArchivo* g = r->gestor;
+    std::string ruta = r->ruta;   // copia: abrir reconstruye el menu y libera r
+    if (!archivo::existe(ruta)) {
+        fl_alert("El archivo ya no existe:\n%s", ruta.c_str());
+        Config::global().quitarReciente(ruta);
+        g->actualizarRecientes();
+        return;
+    }
+    if (g->confirmarDescartar()) g->abrirRuta(ruta);
+}
+
+void GestorArchivo::cb_autoguardar(void* v) {
+    GestorArchivo* g = static_cast<GestorArchivo*>(v);
+    if (g->modificado_ && g->cambiosSinAutoguardar_ && g->formatos_[0].guardar) {
+        std::string ruta = g->rutaRecuperacion();
+        std::string error;
+        if (archivo::crearDirectorios(archivo::directorio(ruta)) && g->formatos_[0].guardar(ruta, error)) {
+            archivo::escribir(ruta + ".info", g->rutaActual_ + "\n");
+            g->cambiosSinAutoguardar_ = false;
+        }
+    }
+    g->programarAutoguardado();
+}
+
 // ---- acciones --------------------------------------------------------------
 
 void GestorArchivo::marcarModificado() {
-    if (documento_.modificado()) return;
-    documento_.setModificado(true);
+    cambiosSinAutoguardar_ = true;
+    if (modificado_) return;
+    modificado_ = true;
     actualizarTitulo();
 }
 
 void GestorArchivo::nuevo() {
     if (!confirmarDescartar()) return;
-    poner_("");
+    limpiar_();
     rutaActual_.clear();
-    documento_.setContenido("");
-    documento_.setModificado(false);
-    actualizarTitulo();
+    formatoActual_ = 0;
+    dejarLimpio();
 }
 
 void GestorArchivo::abrir() {
     if (!confirmarDescartar()) return;
-    const char* f = fl_file_chooser("Abrir archivo", filtro_.c_str(), rutaActual_.c_str());
-    if (!f) return;
-    abrirRuta(f);   // copia el texto: el puntero de fl_file_chooser es un buffer interno reutilizado
+    std::string dir = rutaActual_.empty() ? Config::global().texto("general.ultimo_dir") : archivo::directorio(rutaActual_);
+    Fl_File_Chooser fc(dir.c_str(), filtro(false).c_str(), Fl_File_Chooser::SINGLE, "Abrir");
+    fc.preview(0);   // la vista previa carga imagenes: lento en equipos viejos
+    fc.show();
+    while (fc.shown()) Fl::wait();
+    if (fc.count() == 0 || !fc.value()) return;
+    abrirRuta(fc.value());   // copia el texto: value() apunta a un buffer interno
 }
 
 bool GestorArchivo::abrirRuta(const std::string& ruta) {
-    if (!documento_.abrir(ruta)) {
-        fl_alert("No se pudo abrir el archivo:\n%s", ruta.c_str());
+    int f = formatoPorExtension(ruta, false);
+    if (f < 0) {
+        fl_alert("Este programa no sabe abrir archivos .%s:\n%s", archivo::extension(ruta).c_str(), ruta.c_str());
         return false;
     }
-    poner_(documento_.contenido());
+    std::string error;
+    fl_cursor(FL_CURSOR_WAIT);
+    Fl::flush();
+    bool ok = formatos_[f].cargar(ruta, error);
+    fl_cursor(FL_CURSOR_DEFAULT);
+    if (!ok) {
+        fl_alert("No se pudo abrir el archivo:\n%s\n\n%s", ruta.c_str(), error.c_str());
+        limpiar_();   // el modulo pudo quedar a medio cargar
+        rutaActual_.clear();
+        formatoActual_ = 0;
+        dejarLimpio();
+        return false;
+    }
     rutaActual_ = ruta;
-    documento_.setModificado(false);
-    actualizarTitulo();
+    formatoActual_ = f;
+    Config::global().agregarReciente(ruta);
+    Config::global().poner("general.ultimo_dir", archivo::directorio(ruta));
+    dejarLimpio();
+    if (!error.empty()) fl_message("%s", error.c_str());   // avisos que no impiden abrir
     return true;
 }
 
 bool GestorArchivo::guardar() {
-    if (rutaActual_.empty()) return guardarComo();
-    if (!escribirEn(rutaActual_)) return false;
-    actualizarTitulo();
-    return true;
+    if (rutaActual_.empty() || !formatos_[formatoActual_].guardar) return guardarComo();
+    if (antesDeGuardar_) antesDeGuardar_();
+    return escribirEn(rutaActual_, formatoActual_);
 }
 
 bool GestorArchivo::guardarComo() {
-    const char* f = fl_file_chooser("Guardar como", filtro_.c_str(), rutaActual_.c_str());
-    if (!f) return false;
-    std::string ruta = f;
+    if (antesDeGuardar_) antesDeGuardar_();
+    std::string inicial = rutaActual_;
+    if (inicial.empty()) inicial = Config::global().texto("general.ultimo_dir");
+    else if (!formatos_[formatoActual_].guardar) inicial = archivo::cambiarExtension(inicial, formatos_[0].ext);
 
-    if (ruta != rutaActual_ && std::ifstream(ruta).good()) {
+    Fl_File_Chooser fc(inicial.c_str(), filtro(true).c_str(), Fl_File_Chooser::CREATE, "Guardar como");
+    fc.preview(0);
+    fc.show();
+    while (fc.shown()) Fl::wait();
+    if (fc.count() == 0 || !fc.value()) return false;
+    std::string ruta = fc.value();
+
+    // Sin extension conocida: se agrega la del filtro elegido (o la nativa).
+    int f = formatoPorExtension(ruta, true);
+    if (f < 0) {
+        int elegido = fc.filter_value();
+        std::vector<int> guardables;
+        for (size_t i = 0; i < formatos_.size(); i++) if (formatos_[i].guardar) guardables.push_back(static_cast<int>(i));
+        f = (elegido >= 0 && elegido < static_cast<int>(guardables.size())) ? guardables[elegido] : 0;
+        ruta += "." + formatos_[f].ext;
+    }
+
+    if (ruta != rutaActual_ && archivo::existe(ruta)) {
         if (fl_choice("El archivo ya existe:\n%s\n\n¿Quieres reemplazarlo?",
-                      "Cancelar", "Reemplazar", 0, ruta.c_str()) != 1)
+                      "Cancelar", "Reemplazar", nullptr, ruta.c_str()) != 1)
             return false;
     }
-    if (!escribirEn(ruta)) return false;
-    rutaActual_ = ruta;
-    actualizarTitulo();
-    return true;
+    if (formatos_[f].conPerdida &&
+        fl_choice("El formato %s no guarda todo (por ejemplo, el formato o las hojas extra).\n"
+                  "Para conservarlo todo usa %s.",
+                  "Cancelar", "Guardar igual", nullptr,
+                  formatos_[f].descripcion.c_str(), formatos_[0].descripcion.c_str()) != 1)
+        return false;
+    return escribirEn(ruta, f);
 }
 
 void GestorArchivo::salir() {
-    if (confirmarDescartar()) ventana_->hide();
+    if (!confirmarDescartar()) return;
+    borrarRecuperacion();
+    ventana_->hide();
 }
 
 // ---- ayudantes -------------------------------------------------------------
 
-bool GestorArchivo::escribirEn(const std::string& ruta) {
-    documento_.setContenido(obtener_());
-    if (!documento_.guardar(ruta)) {
-        fl_alert("No se pudo guardar el archivo:\n%s", ruta.c_str());
+int GestorArchivo::formatoPorExtension(const std::string& ruta, bool paraGuardar) const {
+    std::string ext = archivo::extension(ruta);
+    for (size_t i = 0; i < formatos_.size(); i++) {
+        if (formatos_[i].ext != ext) continue;
+        if (paraGuardar ? !formatos_[i].guardar : !formatos_[i].cargar) continue;
+        return static_cast<int>(i);
+    }
+    return -1;
+}
+
+// Filtro para Fl_File_Chooser: "Todos (*.{odt,txt})\tDocumento ODF (*.odt)\t..."
+std::string GestorArchivo::filtro(bool paraGuardar) const {
+    std::string todos, partes;
+    for (const Formato& f : formatos_) {
+        if (paraGuardar ? !f.guardar : !f.cargar) continue;
+        if (!todos.empty()) todos += ",";
+        todos += f.ext;
+        partes += "\t" + f.descripcion + " (*." + f.ext + ")";
+    }
+    if (paraGuardar) return partes.substr(1);   // al guardar, cada filtro dice que formato usar
+    return "Todos los compatibles (*.{" + todos + "})" + partes + "\tTodos los archivos (*)";
+}
+
+bool GestorArchivo::escribirEn(const std::string& ruta, int formato) {
+    std::string error;
+    fl_cursor(FL_CURSOR_WAIT);
+    Fl::flush();
+    bool ok = formatos_[formato].guardar(ruta, error);
+    fl_cursor(FL_CURSOR_DEFAULT);
+    if (!ok) {
+        fl_alert("No se pudo guardar el archivo:\n%s\n\n%s", ruta.c_str(), error.c_str());
         return false;                    // modificado() sigue en true: no se pierde el aviso
     }
+    rutaActual_ = ruta;
+    formatoActual_ = formato;
+    Config::global().agregarReciente(ruta);
+    Config::global().poner("general.ultimo_dir", archivo::directorio(ruta));
+    dejarLimpio();
     return true;
 }
 
+void GestorArchivo::dejarLimpio() {
+    modificado_ = false;
+    cambiosSinAutoguardar_ = false;
+    borrarRecuperacion();
+    actualizarTitulo();
+    actualizarRecientes();
+}
+
 bool GestorArchivo::confirmarDescartar() {
-    if (!documento_.modificado()) return true;
+    if (!modificado_) return true;
     int r = fl_choice("El documento tiene cambios sin guardar.",
                       "Cancelar", "Guardar", "Descartar");
     if (r == 1) return guardar();        // si guardar se cancela o falla, no seguimos
@@ -117,7 +244,97 @@ bool GestorArchivo::confirmarDescartar() {
 }
 
 void GestorArchivo::actualizarTitulo() {
-    std::string nombre = rutaActual_.empty() ? "Sin título" : fl_filename_name(rutaActual_.c_str());
-    tituloVentana_ = std::string(documento_.modificado() ? "*" : "") + nombre + " - " + tituloBase_;
+    std::string nombre = rutaActual_.empty() ? "Sin título" : archivo::nombre(rutaActual_);
+    tituloVentana_ = std::string(modificado_ ? "*" : "") + nombre + " - " + tituloBase_;
     ventana_->label(tituloVentana_.c_str());
+}
+
+// Los nombres de archivo pueden tener caracteres especiales para los menus de FLTK.
+static std::string escaparMenu(const std::string& s) {
+    std::string r;
+    for (char c : s) {
+        if (c == '/' || c == '\\' || c == '&' || c == '_') r += '\\';
+        r += c;
+    }
+    return r;
+}
+
+void GestorArchivo::actualizarRecientes() {
+    if (!menu_) return;
+    int idx = menu_->find_index("Archivo/Recientes");
+    if (idx < 0) return;
+    menu_->clear_submenu(idx);
+    recientes_.clear();
+    int n = 0;
+    for (const std::string& r : Config::global().recientes()) {
+        if (formatoPorExtension(r, false) < 0) continue;   // de otro modulo
+        recientes_.emplace_back(new Reciente{this, r});
+        std::string etiqueta = "Archivo/Recientes/" + std::to_string(++n) + ". " + escaparMenu(archivo::nombre(r));
+        menu_->add(etiqueta.c_str(), 0, cb_reciente, recientes_.back().get());
+    }
+    if (n == 0) menu_->add("Archivo/Recientes/(vacío)", 0, nullptr, nullptr, FL_MENU_INACTIVE);
+}
+
+// ---- autoguardado y recuperacion -------------------------------------------
+
+std::string GestorArchivo::rutaRecuperacion() const {
+    return archivo::dirDatos() + "/recuperar/" + idModulo_ + "-" + std::to_string(getpid()) + "." + formatos_[0].ext;
+}
+
+void GestorArchivo::borrarRecuperacion() {
+    std::string r = rutaRecuperacion();
+    archivo::borrar(r);
+    archivo::borrar(r + ".info");
+}
+
+void GestorArchivo::programarAutoguardado() {
+    int seg = Config::global().entero("general.autoguardado_seg", 60);
+    if (seg > 0) Fl::add_timeout(seg, cb_autoguardar, this);
+}
+
+bool GestorArchivo::ofrecerRecuperacion() {
+    std::string dir = archivo::dirDatos() + "/recuperar";
+    DIR* d = opendir(dir.c_str());
+    if (!d) return false;
+    std::string prefijo = idModulo_ + "-", sufijo = "." + formatos_[0].ext;
+    std::vector<std::string> encontrados;
+    while (dirent* e = readdir(d)) {
+        std::string n = e->d_name;
+        if (n.compare(0, prefijo.size(), prefijo) != 0) continue;
+        if (n.size() <= sufijo.size() || n.compare(n.size() - sufijo.size(), sufijo.size(), sufijo) != 0) continue;
+        int pid = std::atoi(n.c_str() + prefijo.size());
+        if (pid > 0 && (kill(pid, 0) == 0 || errno == EPERM)) continue;   // ese programa sigue abierto
+        encontrados.push_back(dir + "/" + n);
+    }
+    closedir(d);
+
+    bool recuperado = false;
+    for (const std::string& r : encontrados) {
+        std::string original;
+        archivo::leer(r + ".info", original);
+        while (!original.empty() && (original.back() == '\n' || original.back() == '\r')) original.pop_back();
+        std::string cual = original.empty() ? "Un documento sin título" : "El documento\n" + original;
+        int resp = recuperado ? 2 :   // solo se puede recuperar uno por ventana; el resto se descarta
+            fl_choice("%s no se guardó: el programa se cerró de golpe.\n"
+                      "Hay una copia de hace poco. ¿Quieres recuperarla?",
+                      "Más tarde", "Recuperar", "Descartar", cual.c_str());
+        if (resp == 0) continue;
+        if (resp == 1) {
+            std::string error;
+            if (formatos_[0].cargar(r, error)) {
+                rutaActual_ = original;
+                formatoActual_ = original.empty() ? 0 : std::max(0, formatoPorExtension(original, true));
+                modificado_ = true;
+                cambiosSinAutoguardar_ = true;
+                actualizarTitulo();
+                recuperado = true;
+            } else {
+                fl_alert("No se pudo recuperar la copia:\n%s", error.c_str());
+                continue;   // se deja para otro intento
+            }
+        }
+        archivo::borrar(r);
+        archivo::borrar(r + ".info");
+    }
+    return recuperado;
 }

@@ -1,11 +1,11 @@
 #include <FL/Fl.H>
-#include "medicion.h"
 #include "editor.h"
+#include "medicion.h"
 
 int main(int argc, char** argv) {
-    Editor editor(800, 600, "Mi Ofimatica");
+    Editor editor(800, 560, "Mi Texto");
     editor.mostrar(argc, argv);
-    if (argc > 1) editor.abrir(argv[argc - 1]);
+    if (!editor.ofrecerRecuperacion() && argc > 1) editor.abrir(argv[argc - 1]);
     medirArranqueSiSePide();
     return Fl::run();
 }

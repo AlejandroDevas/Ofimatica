@@ -4,6 +4,11 @@
 // Si la variable de entorno MI_OFIMATICA_MEDIR esta definida, el programa
 // imprime cuanto tardo desde que el sistema lo lanzo hasta mostrar su ventana
 // y su memoria maxima (RSS), y se cierra solo. Lo usa scripts/medir.sh.
+//
+// Si MI_OFIMATICA_CAPTURA=archivo.png esta definida, guarda una captura de la
+// ventana principal en ese archivo y se cierra (para revisar la interfaz sin
+// estar frente a la pantalla). MI_OFIMATICA_ESPERA=segundos (por defecto 1.5).
+//
 // Llamar justo despues de mostrar la ventana principal.
 void medirArranqueSiSePide();
 

@@ -1,0 +1,4 @@
+Producto,Cantidad,Precio,Total
+Manzanas,3,1.5,=B2*C2
+Peras,2,2.25,=B3*C3
+Total,,,=SUMA(D2:D3)

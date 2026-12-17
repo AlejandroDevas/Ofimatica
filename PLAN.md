@@ -96,12 +96,12 @@ Cada fase termina con una corrida de `medir.sh` en la ASUS y una comparación co
 
 ### Fase 1: Procesador de texto usable (3–4 semanas)
 Primero un texto plano sólido:
-- [ ] Deshacer y rehacer en el menú (`Fl_Text_Buffer::undo/redo`), copiar, cortar y pegar.
-- [ ] Buscar y reemplazar, e ir a una línea.
-- [ ] Ajuste de línea (*word wrap*), elegir fuente y tamaño, y zoom con Ctrl + rueda.
-- [ ] Barra de estado con línea, columna y conteo de palabras.
-- [ ] **Autoguardado y recuperación** en `~/.local/share/mi_ofimatica/`, porque las baterías viejas se apagan sin aviso.
-- [ ] Archivos recientes y configuración en `~/.config/mi_ofimatica/config.ini`.
+- [x] Deshacer y rehacer en el menú (`Fl_Text_Buffer::undo/redo`), copiar, cortar y pegar.
+- [x] Buscar y reemplazar, e ir a una línea.
+- [x] Ajuste de línea (*word wrap*), elegir fuente y tamaño, y zoom con Ctrl + rueda.
+- [x] Barra de estado con línea, columna y conteo de palabras.
+- [x] **Autoguardado y recuperación** en `~/.local/share/mi_ofimatica/`, porque las baterías viejas se apagan sin aviso.
+- [x] Archivos recientes y configuración en `~/.config/mi_ofimatica/config.ini`.
 
 Después, texto con formato:
 - [ ] Estilos por carácter (negrita, cursiva, subrayado) y por párrafo (Título 1–3, normal, lista) usando el *style buffer*.

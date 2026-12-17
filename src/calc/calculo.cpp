@@ -2,6 +2,7 @@
 #include <cstring>
 #include <FL/Fl.H>
 #include <FL/fl_ask.H>
+#include "archivo.h"
 
 int EntradaFormula::handle(int e) {
     if (e == FL_KEYBOARD) {
@@ -38,26 +39,35 @@ Calculo::Calculo(int w, int h, const char* titulo) : editando_(false) {
     window_->resizable(tabla_);
     window_->end();
 
-    gestor_.reset(new GestorArchivo(
-        window_, titulo, "*.csv",
-        // guardar: primero se confirma lo que haya a medio escribir en la barra
-        [this]() {
-            confirmarEdicion();
-            return hoja_.aCsv();
-        },
-        // abrir / nuevo: reemplazar toda la hoja
-        [this](const std::string& csv) {
-            editando_ = false;
-            int perdidas = hoja_.deCsv(csv);
-            tabla_->seleccionar(0, 0);
-            actualizarBarra();
-            tabla_->redraw();
-            if (perdidas > 0)
-                fl_alert("Este archivo es más grande que la hoja (%d filas x %d columnas).\n"
-                         "%d celdas con datos no caben y se perderán si guardas.",
-                         Hoja::FILAS, Hoja::COLUMNAS, perdidas);
-        }));
+    auto cargarCsv = [this](const std::string& ruta, std::string& err) {
+        std::string csv;
+        if (!archivo::leer(ruta, csv)) { err = "No se pudo leer el archivo."; return false; }
+        editando_ = false;
+        int perdidas = hoja_.deCsv(csv);
+        tabla_->seleccionar(0, 0);
+        actualizarBarra();
+        tabla_->redraw();
+        if (perdidas > 0)
+            err = "Este archivo es más grande que la hoja. " + std::to_string(perdidas) +
+                  " celdas con datos no caben y se perderán si guardas.";
+        return true;
+    };
+    auto guardarCsv = [this](const std::string& ruta, std::string& err) {
+        if (!archivo::escribir(ruta, hoja_.aCsv())) { err = "No se pudo escribir (¿disco lleno o sin permiso?)."; return false; }
+        return true;
+    };
+    std::vector<Formato> formatos = {{"Valores separados por comas", "csv", cargarCsv, guardarCsv}};
+    gestor_.reset(new GestorArchivo(window_, titulo, "calc", formatos, [this]() {
+        editando_ = false;
+        hoja_.vaciar();
+        tabla_->seleccionar(0, 0);
+        actualizarBarra();
+        tabla_->redraw();
+    }));
+    // guardar: primero se confirma lo que haya a medio escribir en la barra
+    gestor_->antesDeGuardar([this]() { confirmarEdicion(); });
     gestor_->agregarMenuArchivo(menu_);
+    gestor_->agregarSalir(menu_);
 
     tabla_->alMover   = [this](int f, int c) { irA(f, c); };
     tabla_->alEditar  = [this]() { empezarEdicion(true); };

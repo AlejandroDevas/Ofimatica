@@ -1,8 +1,12 @@
 #include "medicion.h"
 #include <FL/Fl.H>
+#include <FL/Fl_PNG_Image.H>
+#include <FL/Fl_Window.H>
+#include <FL/fl_draw.H>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <ctime>
 #include <unistd.h>
 
@@ -45,6 +49,33 @@ long rssMaximaKb() {
 
 double arranqueMs = 0;
 
+void capturar(void*) {
+    const char* ruta = std::getenv("MI_OFIMATICA_CAPTURA");
+    Fl_Window* w = Fl::first_window();
+    while (w && w->modal()) w = Fl::next_window(w);   // la principal, no un dialogo
+    if (w) {
+        w->make_current();
+        Fl_RGB_Image* img = fl_capture_window(w, 0, 0, w->w(), w->h());
+        if (img) {
+            fl_write_png(ruta, img);
+            delete img;
+        }
+    }
+    // Tambien los dialogos abiertos (por ejemplo, un aviso al abrir un archivo).
+    int n = 0;
+    for (Fl_Window* d = Fl::first_window(); d; d = Fl::next_window(d)) {
+        if (d == w) continue;
+        d->make_current();
+        Fl_RGB_Image* img = fl_capture_window(d, 0, 0, d->w(), d->h());
+        if (img) {
+            std::string r = std::string(ruta) + ".dialogo" + std::to_string(++n) + ".png";
+            fl_write_png(r.c_str(), img);
+            delete img;
+        }
+    }
+    std::exit(0);
+}
+
 void terminar(void*) {
     std::printf("arranque_ms=%.0f rss_kb=%ld\n", arranqueMs, rssMaximaKb());
     std::fflush(stdout);
@@ -54,6 +85,10 @@ void terminar(void*) {
 }  // namespace
 
 void medirArranqueSiSePide() {
+    if (std::getenv("MI_OFIMATICA_CAPTURA")) {
+        const char* e = std::getenv("MI_OFIMATICA_ESPERA");
+        Fl::add_timeout(e ? std::atof(e) : 1.5, capturar);
+    }
     if (!std::getenv("MI_OFIMATICA_MEDIR")) return;
     Fl::flush();                           // que la ventana realmente se dibuje
     while (Fl::wait(0) > 0) {}             // procesar los eventos pendientes (mapeo, expose)
