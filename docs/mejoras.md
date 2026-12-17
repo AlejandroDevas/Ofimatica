@@ -68,4 +68,9 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
 - [x] 17. Accesibilidad: tamaño de la interfaz del 100 al 200 % (la escala de
   FLTK 1.4, que agranda todo junto) y contraste alto con fondo blanco o negro,
   desde Archivo → Accesibilidad o el lanzador; se guarda en config.ini.
-- [ ] 18. Probar el corrector con Hunspell instalado (`hunspell hunspell-es_any`).
+- [x] 18. Corrector con Hunspell: la separación de palabras y la carga del
+  diccionario pasaron a `corrector.cpp` (sin FLTK) con pruebas; la integración
+  continua instala `hunspell hunspell-es_any` y las corre con el diccionario de
+  verdad. Se corrigió que ¿ ¡ « » — y las comillas tipográficas quedaran
+  pegadas a la palabra. Falta verlo en pantalla en la ASUS (hace falta
+  `sudo pacman -S hunspell hunspell-es_mx`).
