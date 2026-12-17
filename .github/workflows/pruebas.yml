@@ -42,3 +42,20 @@ jobs:
         with:
           name: salida-libreoffice
           path: salida-lo
+
+  fltk_ligero:
+    # FLTK sin pango, cairo ni Wayland (como en la ASUS) y el PDF propio
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Dependencias
+        run: pacman -Syu --noconfirm --needed base-devel libx11 libxft libxinerama libxcursor libxfixes libxrender libpng libjpeg-turbo zlib git curl poppler
+      - uses: actions/checkout@v4
+      - name: Compilar FLTK sin pango
+        run: scripts/fltk_ligero.sh
+      - name: Compilar
+        run: make -j"$(nproc)"
+      - name: Sin pango ni cairo
+        run: "! ldd mi_ofimatica_texto | grep -E 'pango|cairo|glib|wayland'"
+      - name: Exportar a PDF y leerlo
+        run: scripts/probar_pdf.sh

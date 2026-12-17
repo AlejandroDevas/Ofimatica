@@ -1,4 +1,5 @@
 #include "grafico.h"
+#include "superficie_pdf.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -9,7 +10,6 @@
 #include <FL/Fl_File_Chooser.H>
 #include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Input.H>
-#include <FL/Fl_PDF_File_Surface.H>
 #include <FL/Fl_PNG_Image.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
@@ -200,18 +200,20 @@ private:
     }
 
     void guardarPdf() {
-        Fl_PDF_File_Surface pdf;
-        char* err = nullptr;
-        int r = pdf.begin_job("grafico.pdf", &err);
+        SuperficiePdf pdf;
+        std::string error;
+        int r = pdf.dialogo("grafico.pdf", Fl_Paged_Device::PORTRAIT, error);
         if (r == 1) return;
-        if (r != 0) { fl_alert("%s", err ? err : "No se pudo crear el PDF."); delete[] err; return; }
-        pdf.begin_page();
-        int w, h;
-        pdf.printable_rect(&w, &h);
-        int gw = w - 40, gh = std::min(h - 40, gw * 5 / 8);
-        dibujar(lienzo_.datos, lienzo_.tipo, lienzo_.titulo, 20, 20, gw, gh);
-        pdf.end_page();
-        pdf.end_job();
+        if (r == 0) {
+            pdf.begin_page();
+            int w, h;
+            pdf.printable_rect(&w, &h);
+            int gw = w - 40, gh = std::min(h - 40, gw * 5 / 8);
+            dibujar(lienzo_.datos, lienzo_.tipo, lienzo_.titulo, 20, 20, gw, gh);
+            pdf.end_page();
+            if (pdf.terminar(error)) return;
+        }
+        fl_alert("%s", error.empty() ? "No se pudo crear el PDF." : error.c_str());
     }
 };
 

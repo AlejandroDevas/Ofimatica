@@ -21,3 +21,6 @@ Thumbs.db
 /dist/
 /capturas/
 /tools/muestras
+
+# FLTK compilado por scripts/fltk_ligero.sh
+/terceros/

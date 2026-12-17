@@ -12,6 +12,7 @@
 #include <FL/Fl_Tooltip.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_ask.H>
+#include <fontconfig/fontconfig.h>
 
 namespace estilo_visual {
 
@@ -166,6 +167,8 @@ void dialogoAccesibilidad() {
 }
 
 void aplicar(Modulo m) {
+    // FLTK con Xft y sin pango no inicia fontconfig, y fontconfig avisa en la terminal
+    FcInit();
     aplicarAccesibilidad(escala(), contraste());
     Fl_Tooltip::size(12);
     Fl_Tooltip::delay(0.6f);

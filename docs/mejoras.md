@@ -46,7 +46,9 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
   cargar bibliotecas (~70 ms) y la primera fuente de Xft/fontconfig (~70 ms),
   igual en los cuatro programas. La medición anterior no esperaba al primer
   dibujo: el arranque real es de unos 280 ms (250 ms con `make estatico`).
-  Bajarlo más exige recompilar FLTK sin pango/cairo (pendiente de decidir).
+  Después se recompiló FLTK sin pango ni cairo (`scripts/fltk_ligero.sh`):
+  en la ASUS el arranque bajó a 170–205 ms y la memoria de ~20 a ~13 MB. Como
+  FLTK sin pango no sabe hacer PDF, el PDF ahora es propio (`comun/pdf.cpp`).
 - [x] 10. Presentaciones: color de fondo por diapositiva (o para todas), color
   de letra por cuadro, notas del orador (ODP y PPTX) y reordenar arrastrando las
   miniaturas. También temas de color y negrita, cursiva y subrayado por partes

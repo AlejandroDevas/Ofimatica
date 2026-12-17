@@ -1,6 +1,6 @@
 #include "impresion.h"
-#include <FL/Fl_PDF_File_Surface.H>
 #include <FL/Fl_Printer.H>
+#include "superficie_pdf.h"
 #include <FL/fl_draw.H>
 #include <algorithm>
 #include <unordered_map>
@@ -186,35 +186,17 @@ bool imprimir(const DocTexto& doc, Fl_Font familia, std::string& error) {
 }
 
 bool exportarPdf(const DocTexto& doc, Fl_Font familia, const std::string& nombreSugerido, std::string& error) {
-    Fl_PDF_File_Surface::format_dialog_title = "Exportar a PDF";
-    Fl_PDF_File_Surface::format_dialog_page_size = "Tamaño de página:";
-    Fl_PDF_File_Surface::format_dialog_orientation = "Orientación:";
-    Fl_PDF_File_Surface::format_dialog_default = "Usar siempre esta opción";
-    Fl_PDF_File_Surface pdf;
-    char* err = nullptr;
-    int r = pdf.begin_job(nombreSugerido.c_str(), &err);
-    if (r == 1) return false;
-    if (r != 0) {
-        error = err ? err : "No se pudo crear el PDF.";
-        delete[] err;
-        return false;
-    }
+    SuperficiePdf pdf;
+    if (pdf.dialogo(nombreSugerido, Fl_Paged_Device::PORTRAIT, error) != 0) return false;   // cancelado: sin error
     imprimirEn(doc, familia, pdf);
-    pdf.end_job();
-    return true;
+    return pdf.terminar(error);
 }
 
 bool exportarPdfA(const DocTexto& doc, Fl_Font familia, const std::string& ruta, std::string& error) {
-    Fl_PDF_File_Surface pdf;
-    char* err = nullptr;
-    if (pdf.begin_document(ruta.c_str(), Fl_Paged_Device::LETTER, Fl_Paged_Device::PORTRAIT, &err) != 0) {
-        error = err ? err : "No se pudo crear el PDF.";
-        delete[] err;
-        return false;
-    }
+    SuperficiePdf pdf;
+    if (!pdf.empezar(ruta, Fl_Paged_Device::LETTER, Fl_Paged_Device::PORTRAIT, error)) return false;
     imprimirEn(doc, familia, pdf);
-    pdf.end_job();
-    return true;
+    return pdf.terminar(error);
 }
 
 }  // namespace impresion

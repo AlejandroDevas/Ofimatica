@@ -23,7 +23,8 @@ se comprueba abriendo sus archivos con LibreOffice.
 - **Archivo → Recientes**: los últimos 10 archivos.
 - **Autoguardado**: cada minuto se guarda una copia aparte. Si el programa se
   cierra mal (se cortó la luz, se colgó), la próxima vez ofrece recuperarla.
-- **Exportar a PDF** e **Imprimir** (Ctrl+P) en el menú Archivo.
+- **Exportar a PDF** e **Imprimir** (Ctrl+P) en el menú Archivo. Al exportar se
+  elige el tamaño (Carta, A4, Oficio; se recuerda) y la orientación.
 - **Deshacer / Rehacer**: Ctrl+Z / Ctrl+Y.
 - **Archivo → Accesibilidad** (también el botón del lanzador): *tamaño de la
   interfaz* agranda menús, botones, diálogos y la tabla o diapositiva del 100 al
@@ -173,6 +174,11 @@ usa ODS (o CSV): Excel abre ODS sin problema.
   descomprimido pase de 64 MB, ni imágenes de más de 24 megapíxeles: en un
   equipo con 2 GB colgarían la computadora. Un archivo dañado no cierra el
   programa: se avisa qué parte está mal.
+- El PDF usa las letras que trae todo lector de PDF (Helvetica, Times y
+  Courier), así que es liviano y se ve igual en cualquier lado. Pero solo
+  tienen los caracteres de los idiomas de Europa occidental: tildes, ñ, ¿, ¡,
+  «», comillas tipográficas, rayas, €, viñetas. Otros símbolos (✓, chino,
+  emoji) salen como «?» en el PDF; en pantalla y en el archivo se conservan.
 - La hoja tiene 65 536 filas × 1 024 columnas. Un archivo más grande se abre
   hasta ese límite y avisa de lo que se pierde.
 - De los archivos de Office y LibreOffice se conserva lo que estos programas
@@ -184,3 +190,9 @@ usa ODS (o CSV): Excel abre ODS sin problema.
 En Arch Linux: `cd packaging && makepkg -si`.
 En cualquier otra distribución, desde el código: `make && sudo make install`.
 Se necesitan FLTK 1.4 y zlib.
+
+Para equipos viejos conviene compilar antes un FLTK propio, sin pango ni cairo:
+`scripts/fltk_ligero.sh` (lo descarga, lo compila en `terceros/fltk` y el
+Makefile lo usa solo; después `make clean && make`). Los programas arrancan
+casi un 35 % más rápido y usan unos 8 MB menos, y no dependen de pango, cairo
+ni glib.

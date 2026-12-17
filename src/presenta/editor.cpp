@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "superficie_pdf.h"
 #include "estilo.h"
 #include "imagen_info.h"
 #include "jpeg.h"
@@ -9,7 +10,6 @@
 #include <FL/Fl.H>
 #include <FL/Fl_File_Chooser.H>
 #include <FL/Fl_Image_Surface.H>
-#include <FL/Fl_PDF_File_Surface.H>
 #include <FL/Fl_PNG_Image.H>
 #include <FL/Fl_JPEG_Image.H>
 #include <memory>
@@ -1096,35 +1096,23 @@ void EditorPresenta::presentar(bool desdeElPrincipio) {
 }
 
 bool EditorPresenta::exportarPdfA(const Presentacion& p, const std::string& ruta, std::string& error) {
-    Fl_PDF_File_Surface pdf;
-    char* err = nullptr;
-    if (pdf.begin_document(ruta.c_str(), Fl_Paged_Device::A4, Fl_Paged_Device::LANDSCAPE, &err) != 0) {
-        error = err ? err : "No se pudo crear el PDF.";
-        delete[] err;
-        return false;
-    }
+    SuperficiePdf pdf;
+    if (!pdf.empezar(ruta, Fl_Paged_Device::A4, Fl_Paged_Device::LANDSCAPE, error)) return false;
     paginasPdf(p, pdf);
-    pdf.end_job();
-    return true;
+    return pdf.terminar(error);
 }
 
 void EditorPresenta::exportarPdf() {
     terminarEdicion();
-    Fl_PDF_File_Surface::format_dialog_title = "Exportar a PDF";
-    Fl_PDF_File_Surface::format_dialog_page_size = "Tamaño de página:";
-    Fl_PDF_File_Surface::format_dialog_orientation = "Orientación (horizontal recomendada):";
-    Fl_PDF_File_Surface::format_dialog_default = "Usar siempre esta opción";
     std::string sugerido = gestor_->ruta().empty() ? "presentacion.pdf"
                                                    : archivo::cambiarExtension(archivo::nombre(gestor_->ruta()), "pdf");
-    Fl_PDF_File_Surface pdf;
-    char* err = nullptr;
-    int r = pdf.begin_job(sugerido.c_str(), &err);
+    SuperficiePdf pdf;
+    std::string error;
+    int r = pdf.dialogo(sugerido, Fl_Paged_Device::LANDSCAPE, error);
     if (r == 1) return;
-    if (r != 0) {
-        fl_alert("%s", err ? err : "No se pudo crear el PDF.");
-        delete[] err;
-        return;
+    if (r == 0) {
+        paginasPdf(p_, pdf);
+        if (pdf.terminar(error)) return;
     }
-    paginasPdf(p_, pdf);
-    pdf.end_job();
+    fl_alert("%s", error.empty() ? "No se pudo crear el PDF." : error.c_str());
 }

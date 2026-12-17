@@ -15,12 +15,15 @@
 
 CXX      ?= g++
 OPT      ?= -O2
+# FLTK: el de terceros/fltk si se compilo con scripts/fltk_ligero.sh (sin pango ni
+# cairo: arranca mas rapido y usa menos memoria), si no el del sistema.
+FLTK_CONFIG ?= $(if $(wildcard terceros/fltk/bin/fltk-config),terceros/fltk/bin/fltk-config,fltk-config)
 # De fltk-config solo tomamos rutas y definiciones: sus otras banderas son las
 # de compilacion de la distro (-g, -flto...) e inflan los binarios.
-FLTK_CXX := $(filter -I% -D%,$(shell fltk-config --use-images --cxxflags))
+FLTK_CXX := $(filter -I% -D%,$(shell $(FLTK_CONFIG) --use-images --cxxflags))
 CXXFLAGS  = -std=c++17 -march=x86-64 -mtune=generic $(OPT) -Wall -Wextra -MMD -MP -Isrc/comun $(FLTK_CXX)
 LDFLAGS  ?= -s -Wl,--as-needed
-LIBS      = $(shell fltk-config --use-images --ldflags) -ljpeg -lz -ldl
+LIBS      = $(shell $(FLTK_CONFIG) --use-images --ldflags) -ljpeg -lz -ldl
 
 # Codigo compartido por todos los modulos (biblioteca estatica: cada programa
 # solo enlaza los objetos que usa).
@@ -125,7 +128,7 @@ dist:
 # fontconfig siguen siendo del sistema (estan en cualquier escritorio). Para que
 # funcione en distros viejas, compilar en la mas vieja que se quiera soportar
 # (por ejemplo Debian estable): glibc solo es compatible hacia adelante.
-LIBS_ESTATICAS = $(shell fltk-config --use-images --ldstaticflags) -lz -ldl -static-libstdc++ -static-libgcc
+LIBS_ESTATICAS = $(shell $(FLTK_CONFIG) --use-images --ldstaticflags) -lz -ldl -static-libstdc++ -static-libgcc
 
 estatico: $(OBJ_LANZADOR) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(LIBCOMUN)
 	@mkdir -p dist/estatico

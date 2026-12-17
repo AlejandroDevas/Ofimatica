@@ -29,6 +29,7 @@ más es de unos pocos MB.
 - `-Os` contra `-O2` no importa por ahora: nuestro código es < 100 KB; lo que pesa son
   las bibliotecas del sistema. Se queda `-O2`.
 - No hace falta recompilar FLTK sin pango: la memoria ya está dentro de la meta.
+  (Se hizo después igual, por el arranque: ver «FLTK sin pango ni cairo».)
 
 ## Fase 1 (2026-12-16): texto con formato
 
@@ -164,3 +165,36 @@ Desglose en la ASUS, para calc: ~70 ms hasta `main` (cargar bibliotecas),
 ~70 ms del primer `fl_font` (inicializar Xft y fontconfig, con pango). El resto
 es el primer dibujo. Con `make estatico` el arranque baja a ~250 ms y la memoria
 en 2,5 MB. Todo sigue muy por debajo del presupuesto de 1 s.
+
+## FLTK sin pango ni cairo (2026-12-17)
+
+`scripts/fltk_ligero.sh` compila FLTK 1.4.5 solo para X11 + Xft (sin pango,
+cairo, glib ni Wayland) en `terceros/fltk`, y el Makefile lo enlaza estático si
+existe. Cada programa carga 24 bibliotecas en vez de 52. Medido en la ASUS con
+`scripts/medir.sh`, tres rondas alternando las dos versiones:
+
+| | FLTK del sistema (pango) | FLTK ligero |
+|---|---|---|
+| Arranque hasta el primer dibujo | 263–291 ms | 167–205 ms |
+| RSS | 19.6–21.6 MB | 11.9–13.3 MB |
+| Binarios | 85–700 KB | 0.7–1.5 MB (FLTK adentro) |
+
+El texto en español se ve igual en pantalla. Sin pango no hay reemplazo de
+símbolos que la fuente no tiene (✓ sale como un cuadro).
+
+FLTK sin pango no sabe hacer PDF (`Fl_PDF_File_Surface` lo exige), así que el
+PDF es propio: `comun/pdf.cpp` escribe el archivo (fuentes estándar del PDF con
+WinAnsiEncoding, imágenes con zlib) y `comun/superficie_pdf.cpp` es una
+superficie de FLTK que traduce `fl_rectf`, `fl_draw`, imágenes, recortes,
+pastel... a operadores de PDF. `fl_width` mide con las métricas de Adobe, así
+que lo maquetado coincide con lo impreso. Se usa con los dos FLTK.
+
+| Exportar a PDF en la ASUS | Antes (pango) | Ahora |
+|---|---|---|
+| Documento de una página (`--pdf`) | 0.27 s | 0.02 s |
+| Markdown de ~110 KB (30 páginas) | 1.26 s (127 KB, 36 páginas) | 0.11 s |
+
+`--pdf` ya no necesita pantalla. El PDF de una página pesa 1.3 KB porque no
+incrusta fuentes. `scripts/probar_pdf.sh` exporta las muestras y comprueba el
+texto con `pdftotext`; la integración continua lo corre con el FLTK ligero.
+
