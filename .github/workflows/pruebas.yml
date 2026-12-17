@@ -30,4 +30,10 @@ jobs:
         run: pacman -Syu --noconfirm --needed base-devel fltk libjpeg-turbo zlib git libreoffice-fresh ttf-dejavu
       - uses: actions/checkout@v4
       - name: Validar con LibreOffice
-        run: scripts/validar_libreoffice.sh
+        run: SALIDA=salida-lo scripts/validar_libreoffice.sh
+      - name: Guardar lo que hizo LibreOffice
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: salida-libreoffice
+          path: salida-lo

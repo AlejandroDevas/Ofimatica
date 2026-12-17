@@ -7,12 +7,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SOFFICE=${SOFFICE:-$(command -v soffice || command -v libreoffice)}
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+# SALIDA=carpeta conserva los archivos intermedios (la integración continua los sube)
+if [ -n "${SALIDA:-}" ]; then dir=$(realpath -m "$SALIDA"); rm -rf "$dir"; mkdir -p "$dir"
+else dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT; fi
 make -s tools/muestras
 ./tools/muestras generar "$dir"
 mkdir -p "$dir/odf" "$dir/ooxml" "$dir/pdf"
-lo() { "$SOFFICE" --headless --norestore -env:UserInstallation=file://"$dir/perfil" --convert-to "$1" --outdir "$2" "$3" >/dev/null 2>&1; }
+lo() { "$SOFFICE" --headless --norestore -env:UserInstallation=file:///tmp/perfil-lo --convert-to "$1" --outdir "$2" "$3" >/dev/null 2>&1; }
 lo odt "$dir/odf" "$dir/muestra.odt"
 lo ods "$dir/odf" "$dir/muestra.ods"
 lo odp "$dir/odf" "$dir/muestra.odp"
