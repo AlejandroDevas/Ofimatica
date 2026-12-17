@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <vector>
 #include "archivo.h"
+#include "estilo.h"
 #include "config.h"
 #include "formatos_texto.h"
 #include "impresion.h"
@@ -58,6 +59,8 @@ Editor::Editor(int w, int h, const char* titulo)
     buffer_->add_modify_callback(cb_modificado, this);
     textEditor_ = new AreaTexto(0, ARRIBA, w, h - ARRIBA - ALTO_ESTADO);
     textEditor_->buffer(buffer_);
+    textEditor_->color(FL_WHITE);          // la hoja siempre blanca, aunque haya alto contraste
+    textEditor_->cursor_color(FL_BLACK);
     textEditor_->alMoverCursor = [this]() { cursorMovido(); };
     textEditor_->alZoom = [this](int d) { cambiarTamano(d); };
 
@@ -149,6 +152,7 @@ Editor::~Editor() {
 
 void Editor::mostrar(int argc, char** argv) {
     (void)argc; (void)argv;   // los argumentos son archivos, no opciones de FLTK
+    estilo_visual::ajustarVentana(window_);
     window_->show();
     textEditor_->take_focus();
 }

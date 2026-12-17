@@ -1,5 +1,11 @@
 #include "estilo.h"
+#include <algorithm>
 #include <cstring>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Choice.H>
+#include <FL/Fl_Return_Button.H>
+#include "config.h"
 #include <FL/Fl.H>
 #include <FL/Fl_File_Chooser.H>
 #include <FL/Fl_RGB_Image.H>
@@ -70,11 +76,97 @@ Fl_RGB_Image* crearIcono(Modulo m) {
 
 }  // namespace
 
+Contraste contraste() {
+    int c = Config::global().entero("general.contraste", NORMAL);
+    return c == ALTO_CLARO || c == ALTO_OSCURO ? static_cast<Contraste>(c) : NORMAL;
+}
+
+int escala() { return std::max(100, std::min(200, Config::global().entero("general.escala", 100))); }
+
+namespace {
+Contraste contrasteActual = NORMAL;   // el que esta aplicado
+}
+
+Contraste contrasteAplicado() { return contrasteActual; }
+
+Fl_Color tenue() { return contrasteActual == NORMAL ? fl_rgb_color(96, 96, 96) : FL_FOREGROUND_COLOR; }
+
+void aplicarAccesibilidad(int escalaPorciento, Contraste c) {
+    contrasteActual = c;
+    switch (c) {
+        case NORMAL:
+            Fl::scheme("gleam");
+            // un gris un poco mas claro que el de FLTK: se lee mejor en pantallas viejas (TN, poco contraste)
+            Fl::background(236, 236, 236);
+            Fl::background2(255, 255, 255);
+            Fl::foreground(0, 0, 0);
+            Fl::set_color(FL_SELECTION_COLOR, 52, 101, 164);
+            break;
+        case ALTO_CLARO:
+            // blanco y negro puros; "base" dibuja los bordes con lineas, que se ven mejor que los degradados
+            Fl::scheme("base");
+            Fl::background(255, 255, 255);
+            Fl::background2(255, 255, 255);
+            Fl::foreground(0, 0, 0);
+            Fl::set_color(FL_SELECTION_COLOR, 0, 0, 160);
+            break;
+        case ALTO_OSCURO:
+            Fl::scheme("base");
+            Fl::background(0, 0, 0);
+            Fl::background2(0, 0, 0);
+            Fl::foreground(255, 255, 255);
+            Fl::set_color(FL_SELECTION_COLOR, 255, 220, 0);   // amarillo: el texto elegido va en negro
+            break;
+    }
+    Fl_Tooltip::color(c == ALTO_OSCURO ? FL_BLACK : fl_rgb_color(255, 255, 225));
+    Fl_Tooltip::textcolor(c == ALTO_OSCURO ? FL_WHITE : FL_BLACK);
+    float f = std::max(100, std::min(200, escalaPorciento)) / 100.0f;
+    for (int i = 0; i < Fl::screen_count(); i++) Fl::screen_scale(i, f);
+    Fl::redraw();
+}
+
+void ajustarVentana(Fl_Window* w) {
+    int X, Y, W, H;
+    Fl::screen_work_area(X, Y, W, H);   // en unidades de FLTK (ya divididas por la escala)
+    int ancho = std::min(w->w(), W - 10), alto = std::min(w->h(), H - 40);
+    if (ancho != w->w() || alto != w->h()) w->size(std::max(200, ancho), std::max(150, alto));
+}
+
+void dialogoAccesibilidad() {
+    Fl_Window d(400, 170, "Accesibilidad");
+    Fl_Choice tam(190, 20, 190, 28, "Tamaño de la interfaz:");
+    const int pasos[] = {100, 125, 150, 175, 200};
+    for (int p : pasos) tam.add((std::to_string(p) + " %").c_str());
+    int actual = escala();
+    tam.value(0);
+    for (int i = 0; i < 5; i++) if (pasos[i] <= actual) tam.value(i);
+    Fl_Choice con(190, 58, 190, 28, "Contraste:");
+    con.add("Normal");
+    con.add("Alto (fondo blanco)");
+    con.add("Alto (fondo negro)");
+    con.value(contraste());
+    Fl_Box nota(20, 92, 360, 30, "Vale para todos los programas de Mi Ofimática.");
+    nota.labelsize(12);
+    nota.align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+    Fl_Button cancelar(190, 128, 90, 28, "Cancelar");
+    Fl_Return_Button aceptar(290, 128, 90, 28, "Aceptar");
+    int r = 0;
+    cancelar.callback([](Fl_Widget* w, void* v) { *static_cast<int*>(v) = 1; w->window()->hide(); }, &r);
+    aceptar.callback([](Fl_Widget* w, void* v) { *static_cast<int*>(v) = 2; w->window()->hide(); }, &r);
+    d.end();
+    d.set_modal();
+    d.show();
+    while (d.shown()) Fl::wait();
+    if (r != 2) return;
+    int e = pasos[std::max(0, tam.value())];
+    Contraste c = static_cast<Contraste>(std::max(0, con.value()));
+    Config::global().ponerEntero("general.escala", e);
+    Config::global().ponerEntero("general.contraste", c);
+    aplicarAccesibilidad(e, c);
+}
+
 void aplicar(Modulo m) {
-    Fl::scheme("gleam");
-    // un gris un poco mas claro que el de FLTK: se lee mejor en pantallas viejas (TN, poco contraste)
-    Fl::background(236, 236, 236);
-    Fl::set_color(FL_SELECTION_COLOR, 52, 101, 164);
+    aplicarAccesibilidad(escala(), contraste());
     Fl_Tooltip::size(12);
     Fl_Tooltip::delay(0.6f);
 

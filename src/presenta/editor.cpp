@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "estilo.h"
 #include "imagen_info.h"
 #include "jpeg.h"
 #include <algorithm>
@@ -77,7 +78,8 @@ void Miniaturas::asegurarVisible(int i) {
 
 void Miniaturas::draw() {
     fl_push_clip(x(), y(), w(), h());
-    fl_color(fl_rgb_color(225, 225, 225));
+    // gris claro; con alto contraste el fondo del tema (y el numero en su color)
+    fl_color(estilo_visual::contrasteAplicado() == estilo_visual::NORMAL ? fl_rgb_color(225, 225, 225) : FL_BACKGROUND_COLOR);
     fl_rectf(x(), y(), w(), h());
     cache_.resize(p_->diapositivas.size());
     int ancho = w() - 30, alto = ancho * 9 / 16;
@@ -100,7 +102,7 @@ void Miniaturas::draw() {
         cache_[i]->draw(xx, yy);
         fl_color(FL_DARK3);
         fl_rect(xx, yy, ancho, alto);
-        fl_color(FL_BLACK);
+        fl_color(FL_FOREGROUND_COLOR);   // el numero, sobre el fondo de la ventana
         fl_font(FL_HELVETICA, 11);
         fl_draw(std::to_string(i + 1).c_str(), x() + 2, yy, 18, 14, FL_ALIGN_RIGHT);
     }
@@ -160,6 +162,8 @@ EntradaCaja::EntradaCaja(int x, int y, int w, int h, Fl_Text_Buffer* texto, Fl_T
     texto_->add_modify_callback(cb_modificado, this);
     wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
     scrollbar_width(10);
+    color(FL_WHITE);          // como la diapositiva, aunque haya alto contraste
+    cursor_color(FL_BLACK);
 }
 
 void EntradaCaja::cb_modificado(int pos, int nInserted, int nDeleted, int, const char*, void* v) {
@@ -665,6 +669,7 @@ void EditorPresenta::construirMenu() {
 }
 
 void EditorPresenta::mostrar() {
+    estilo_visual::ajustarVentana(window_);
     window_->show();
     vista_->take_focus();
 }

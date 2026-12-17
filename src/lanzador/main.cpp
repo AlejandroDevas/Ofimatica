@@ -105,14 +105,14 @@ int main(int argc, char** argv) {
     estilo_visual::aplicar(estilo_visual::LANZADOR);
 
     Fl_Window ventana(460, 440, "Mi Ofimática");
-    ventana.color(fl_rgb_color(246, 246, 246));
+    if (estilo_visual::contraste() == estilo_visual::NORMAL) ventana.color(fl_rgb_color(246, 246, 246));
     Fl_Box titulo(20, 12, 420, 34, "Mi Ofimática");
     titulo.labelfont(FL_HELVETICA_BOLD);
     titulo.labelsize(22);
     titulo.align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
     Fl_Box sub(20, 42, 420, 20, "¿Qué quieres crear?");
     sub.labelsize(13);
-    sub.labelcolor(GRIS);
+    sub.labelcolor(estilo_visual::tenue());
     sub.align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
     BotonModulo bTexto(20, 70, 420, 58, "Documento de texto", "Cartas, tareas, informes (ODT, DOCX, Markdown)", estilo_visual::TEXTO);
@@ -134,7 +134,7 @@ int main(int argc, char** argv) {
     for (const std::string& r : Config::global().recientes()) {
         if (!archivo::existe(r)) continue;
         recientes.push_back(r);
-        std::string linea = archivo::nombre(r) + "\t@C" + std::to_string(GRIS) + "@." + archivo::directorio(r);
+        std::string linea = archivo::nombre(r) + "\t@C" + std::to_string(estilo_visual::tenue()) + "@." + archivo::directorio(r);
         lista.add(linea.c_str());
     }
     static int columnas[] = {190, 0};
@@ -155,9 +155,12 @@ int main(int argc, char** argv) {
         const char* r = fl_file_chooser("Abrir", "Documentos (*.{odt,docx,md,txt,ods,csv,xlsx,odp,pptx})\tTodos los archivos (*)", dir.c_str());
         if (r) ejecutar(programaPara(r), r);
     });
+    Fl_Button acces(180, 402, 130, 28, "Accesibilidad...");
+    acces.callback([](Fl_Widget*, void*) { estilo_visual::dialogoAccesibilidad(); });
     Fl_Button salir(360, 402, 80, 28, "Salir");
     salir.callback([](Fl_Widget* w, void*) { w->window()->hide(); });
     ventana.end();
+    estilo_visual::ajustarVentana(&ventana);
     ventana.show();
     bTexto.take_focus();
     medirArranqueSiSePide();

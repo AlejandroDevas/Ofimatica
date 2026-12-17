@@ -65,5 +65,7 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
 - [ ] 15. Portabilidad: `make estatico` en Debian estable o AppImage; íconos PNG de 48 y 64 px.
 - [x] 16. Integración continua en GitHub Actions (Arch): compila, `make test`,
   `make asan` y la validación con LibreOffice en cada push.
-- [ ] 17. Accesibilidad: tamaño de letra de los menús y tema de alto contraste.
+- [x] 17. Accesibilidad: tamaño de la interfaz del 100 al 200 % (la escala de
+  FLTK 1.4, que agranda todo junto) y contraste alto con fondo blanco o negro,
+  desde Archivo → Accesibilidad o el lanzador; se guarda en config.ini.
 - [ ] 18. Probar el corrector con Hunspell instalado (`hunspell hunspell-es_any`).

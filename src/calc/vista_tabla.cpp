@@ -2,10 +2,20 @@
 #include <algorithm>
 #include <FL/Fl.H>
 #include <FL/fl_draw.H>
+#include "estilo.h"
 
 namespace {
 const int ALTO_FILA = 22;
 const int ASA = 6;   // lado del cuadradito para rellenar
+
+// Con alto contraste claro el fondo es blanco y los grises de FLTK se pierden:
+// la cuadricula y los encabezados llevan grises fijos.
+Fl_Color colorRejilla() {
+    return estilo_visual::contrasteAplicado() == estilo_visual::ALTO_CLARO ? fl_rgb_color(110, 110, 110) : FL_LIGHT2;
+}
+Fl_Color colorEncabezado() {
+    return estilo_visual::contrasteAplicado() == estilo_visual::ALTO_CLARO ? fl_rgb_color(215, 215, 215) : FL_GRAY;
+}
 }
 
 VistaTabla::VistaTabla(int x, int y, int w, int h, Libro* libro) : Fl_Table(x, y, w, h), libro_(libro) {
@@ -91,7 +101,7 @@ void VistaTabla::dibujarCelda(int R, int C, int X, int Y, int W, int H, int R2, 
         // el ultimo 0 desactiva los "@simbolos" de FLTK
         fl_draw(texto.c_str(), X + 3, Y, W - 6, H, alinear | FL_ALIGN_CLIP, 0, 0);
     }
-    fl_color(FL_LIGHT2);
+    fl_color(colorRejilla());
     fl_rect(X, Y, W, H);
     // bordes de la celda (encima de la cuadricula)
     if (fmt.bordes) {
@@ -154,8 +164,8 @@ void VistaTabla::draw() {
     bool activa = fSel_ == 0 || fAnc_ == 0;
     fl_push_clip(x0, tiy - col_header_height(), row_header_width(), col_header_height());
     fl_draw_box(FL_THIN_UP_BOX, x0, y0, row_header_width(), ALTO_FILA,
-                activa ? fl_color_average(FL_SELECTION_COLOR, FL_GRAY, 0.35f) : FL_GRAY);
-    fl_color(FL_BLACK);
+                activa ? fl_color_average(FL_SELECTION_COLOR, colorEncabezado(), 0.35f) : colorEncabezado());
+    fl_color(FL_FOREGROUND_COLOR);
     fl_font(activa ? FL_HELVETICA_BOLD : FL_HELVETICA, 13);
     fl_draw("1", x0, y0, row_header_width(), ALTO_FILA, FL_ALIGN_CENTER, 0, 0);
     fl_pop_clip();
@@ -277,8 +287,8 @@ void VistaTabla::draw_cell(TableContext contexto, int R, int C, int X, int Y, in
             H = ALTO_FILA;
         }
         fl_push_clip(X, Y, W, H);
-        fl_draw_box(FL_THIN_UP_BOX, X, Y, W, H, activa ? fl_color_average(FL_SELECTION_COLOR, FL_GRAY, 0.35f) : FL_GRAY);
-        fl_color(FL_BLACK);
+        fl_draw_box(FL_THIN_UP_BOX, X, Y, W, H, activa ? fl_color_average(FL_SELECTION_COLOR, colorEncabezado(), 0.35f) : colorEncabezado());
+        fl_color(FL_FOREGROUND_COLOR);
         fl_font(activa ? FL_HELVETICA_BOLD : FL_HELVETICA, 13);
         fl_draw(etiqueta.c_str(), X, Y, W, H, FL_ALIGN_CENTER, 0, 0);
         fl_pop_clip();

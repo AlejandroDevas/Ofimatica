@@ -2,6 +2,7 @@
 #include <new>
 #include <stdexcept>
 #include "gestor_archivo.h"
+#include "estilo.h"
 #include <FL/Fl.H>
 #include <FL/Fl_File_Chooser.H>
 #include <FL/fl_ask.H>
@@ -40,6 +41,7 @@ void GestorArchivo::agregarMenuArchivo(Fl_Menu_Bar* menu) {
 }
 
 void GestorArchivo::agregarSalir(Fl_Menu_Bar* menu) {
+    menu->add("Archivo/Accesibilidad...", 0, [](Fl_Widget*, void*) { estilo_visual::dialogoAccesibilidad(); }, nullptr, FL_MENU_DIVIDER);
     menu->add("Archivo/Salir", FL_COMMAND + 'q', cb_salir, this);
 }
 

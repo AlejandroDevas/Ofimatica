@@ -12,6 +12,7 @@
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
 #include "archivo.h"
+#include "estilo.h"
 #include "formatos_calc.h"
 #include "grafico.h"
 #include "impresion_calc.h"
@@ -226,6 +227,7 @@ void Calculo::construirMenu() {
 }
 
 void Calculo::mostrar() {
+    estilo_visual::ajustarVentana(window_);
     window_->show();   // sin argv: los argumentos son archivos, no opciones de FLTK
     tabla_->take_focus();
 }
@@ -342,7 +344,7 @@ void Calculo::reconstruirPestanas() {
         b->copy_label(libro_.nombreHoja(h).c_str());
         b->labelsize(12);
         b->box(h == hoja() ? FL_DOWN_BOX : FL_UP_BOX);
-        if (h == hoja()) { b->color(FL_WHITE); b->labelfont(FL_HELVETICA_BOLD); }
+        if (h == hoja()) { b->color(FL_WHITE); b->labelcolor(FL_BLACK); b->labelfont(FL_HELVETICA_BOLD); }
         b->argument(h);
         b->callback(cb_pestana, this);
         b->tooltip("Doble clic: renombrar");

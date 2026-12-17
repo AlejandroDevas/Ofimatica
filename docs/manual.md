@@ -25,6 +25,12 @@ se comprueba abriendo sus archivos con LibreOffice.
   cierra mal (se cortó la luz, se colgó), la próxima vez ofrece recuperarla.
 - **Exportar a PDF** e **Imprimir** (Ctrl+P) en el menú Archivo.
 - **Deshacer / Rehacer**: Ctrl+Z / Ctrl+Y.
+- **Archivo → Accesibilidad** (también el botón del lanzador): *tamaño de la
+  interfaz* agranda menús, botones, diálogos y la tabla o diapositiva del 100 al
+  200 %. *Contraste alto* usa blanco y negro puros, con fondo blanco o con fondo
+  negro y lo elegido en amarillo. El documento sigue en blanco con letra negra.
+  Vale para todos los programas y se recuerda. Si la ventana ya no entra en la
+  pantalla, se achica sola.
 - Desde la terminal, cada programa abre el archivo que se le pase:
   `mi_ofimatica_calc cuentas.ods`. Con `--pdf entrada salida.pdf` convierte
   sin abrir ventana.
