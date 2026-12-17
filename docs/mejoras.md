@@ -72,5 +72,6 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
   diccionario pasaron a `corrector.cpp` (sin FLTK) con pruebas; la integración
   continua instala `hunspell hunspell-es_any` y las corre con el diccionario de
   verdad. Se corrigió que ¿ ¡ « » — y las comillas tipográficas quedaran
-  pegadas a la palabra. Falta verlo en pantalla en la ASUS (hace falta
-  `sudo pacman -S hunspell hunspell-es_mx`).
+  pegadas a la palabra. Probado también en la ASUS con `hunspell-es_mx`:
+  subraya al abrir (F7) y al escribir, y coincide con `hunspell -l` (que
+  también rechaza palabras que faltan en el diccionario, como «rarísima»).
