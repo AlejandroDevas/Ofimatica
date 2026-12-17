@@ -420,3 +420,30 @@ PRUEBA("busqueda: buscar y reemplazar en el libro") {
     CHECK_EQ(busqueda::reemplazarTodo(l, q, 0, "a", celdas), 2);
     CHECK_EQ(l.crudo(0, 5, 0), std::string("aa"));
 }
+
+PRUEBA("rendimiento: muchas formulas de rango (sumas moviles)") {
+    Libro l;
+    const int N = 5000;
+    auto t0 = std::chrono::steady_clock::now();
+    for (int f = 0; f < N; f++) l.poner(0, f, 0, std::to_string(f));
+    for (int f = 0; f < N; f++) l.poner(0, f, 1, "=SUMA(A" + std::to_string(f + 1) + ":A" + std::to_string(f + 10) + ")");
+    l.poner(0, 0, 2, "=SUMA(B1:B5000)");
+    double total = 0;   // cada A(f) entra en hasta 10 sumas (menos al principio)
+    for (int f = 0; f < N; f++) total += f * std::min(10, f + 1);
+    CHECK_EQ(num(l, 0, 2), total);
+    auto t1 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 300; i++) {
+        l.poner(0, (i * 37) % N, 0, std::to_string(i));
+        num(l, 0, 2);
+    }
+    auto t2 = std::chrono::steady_clock::now();
+    for (int f = 0; f < N; f += 2) l.poner(0, f, 1, "");   // borrar la mitad de las formulas
+    auto t3 = std::chrono::steady_clock::now();
+    auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+    std::cerr << "    [5000 sumas moviles: cargar " << ms(t0, t1) << " ms, 300 cambios " << ms(t1, t2)
+              << " ms, borrar 2500 " << ms(t2, t3) << " ms]\n";
+    // el resultado tiene que seguir bien: B2 = A2..A11
+    double esperado = 0;
+    for (int f = 1; f <= 10; f++) esperado += l.valor(0, f, 0).num;
+    CHECK_EQ(num(l, 1, 1), esperado);
+}

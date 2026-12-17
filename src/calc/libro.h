@@ -139,7 +139,15 @@ private:
 
     std::vector<Hoja> hojas_;
     std::unordered_map<uint64_t, std::vector<uint64_t>> dependientes_;   // celda -> formulas que la leen
-    std::vector<DepRango> depRangos_;                                    // rangos -> formula que los lee
+    // Rangos -> formula que los lee, indexados por bloques de filas: al cambiar una
+    // celda solo se miran los rangos de su bloque, no todos los del libro. Los
+    // rangos que cubren muchos bloques (A1:A65536) van aparte, que son pocos.
+    static const int FILAS_BLOQUE = 256, MAX_BLOQUES = 16;
+    std::unordered_map<uint64_t, std::vector<DepRango>> depBloques_;   // (hoja, bloque) -> rangos
+    std::vector<DepRango> depGrandes_;
+    std::unordered_map<uint64_t, std::vector<DepRango>> rangosDe_;     // formula -> sus rangos
+    static uint64_t claveBloque(int h, int bloque) { return (static_cast<uint64_t>(h) << 32) | static_cast<uint32_t>(bloque); }
+    void limpiarDependencias() { dependientes_.clear(); depBloques_.clear(); depGrandes_.clear(); rangosDe_.clear(); }
 
     static uint32_t clave(int f, int c) { return (static_cast<uint32_t>(f) << 10) | static_cast<uint32_t>(c); }
     static uint64_t claveG(int h, int f, int c) { return (static_cast<uint64_t>(h) << 32) | clave(f, c); }

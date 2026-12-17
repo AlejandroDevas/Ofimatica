@@ -92,8 +92,7 @@ int Libro::buscarHoja(const std::string& nombre) const {
 
 void Libro::vaciar() {
     hojas_.clear();
-    dependientes_.clear();
-    depRangos_.clear();
+    limpiarDependencias();
     Hoja h;
     h.nombre = "Hoja1";
     hojas_.push_back(std::move(h));
@@ -238,7 +237,13 @@ void Libro::registrar(int h, int f, int c, const Formula& fx) {
         int hh = r.hoja.empty() ? h : buscarHoja(r.hoja);
         if (hh < 0) continue;
         if (r.f1 == r.f2 && r.c1 == r.c2) dependientes_[claveG(hh, r.f1, r.c1)].push_back(yo);
-        else depRangos_.push_back({hh, r.f1, r.c1, r.f2, r.c2, yo});
+        else {
+            DepRango d{hh, std::min(r.f1, r.f2), std::min(r.c1, r.c2), std::max(r.f1, r.f2), std::max(r.c1, r.c2), yo};
+            int b1 = d.f1 / FILAS_BLOQUE, b2 = d.f2 / FILAS_BLOQUE;
+            if (b2 - b1 + 1 > MAX_BLOQUES) depGrandes_.push_back(d);
+            else for (int b = b1; b <= b2; b++) depBloques_[claveBloque(hh, b)].push_back(d);
+            rangosDe_[yo].push_back(d);
+        }
     }
 }
 
@@ -254,13 +259,28 @@ void Libro::desregistrar(int h, int f, int c, const Formula& fx) {
         if (p != v.end()) v.erase(p);
         if (v.empty()) dependientes_.erase(it);
     }
-    depRangos_.erase(std::remove_if(depRangos_.begin(), depRangos_.end(),
-                                    [yo](const DepRango& d) { return d.formula == yo; }), depRangos_.end());
+    auto rd = rangosDe_.find(yo);
+    if (rd == rangosDe_.end()) return;
+    auto deEsta = [yo](const DepRango& d) { return d.formula == yo; };
+    for (const DepRango& d : rd->second) {
+        int b1 = d.f1 / FILAS_BLOQUE, b2 = d.f2 / FILAS_BLOQUE;
+        if (b2 - b1 + 1 > MAX_BLOQUES) {
+            depGrandes_.erase(std::remove_if(depGrandes_.begin(), depGrandes_.end(), deEsta), depGrandes_.end());
+            continue;
+        }
+        for (int b = b1; b <= b2; b++) {
+            auto it = depBloques_.find(claveBloque(d.h, b));
+            if (it == depBloques_.end()) continue;
+            auto& v = it->second;
+            v.erase(std::remove_if(v.begin(), v.end(), deEsta), v.end());
+            if (v.empty()) depBloques_.erase(it);
+        }
+    }
+    rangosDe_.erase(rd);
 }
 
 void Libro::reconstruirDependencias() {
-    dependientes_.clear();
-    depRangos_.clear();
+    limpiarDependencias();
     for (int h = 0; h < hojas(); h++)
         for (auto& kv : hojas_[h].celdas) {
             if (!kv.second.formula) continue;
@@ -289,8 +309,12 @@ void Libro::invalidar(int h, int f, int c) {
         };
         auto it = dependientes_.find(k);
         if (it != dependientes_.end()) for (uint64_t d : it->second) marcar(d);
-        for (const DepRango& r : depRangos_)
-            if (r.h == kh && kf >= r.f1 && kf <= r.f2 && kc >= r.c1 && kc <= r.c2) marcar(r.formula);
+        auto dentro = [&](const DepRango& r) { return r.h == kh && kf >= r.f1 && kf <= r.f2 && kc >= r.c1 && kc <= r.c2; };
+        auto bl = depBloques_.find(claveBloque(kh, kf / FILAS_BLOQUE));
+        if (bl != depBloques_.end())
+            for (size_t i = 0; i < bl->second.size(); i++)   // por indice: marcar() no toca el indice
+                if (dentro(bl->second[i])) marcar(bl->second[i].formula);
+        for (const DepRango& r : depGrandes_) if (dentro(r)) marcar(r.formula);
     }
 }
 
@@ -550,8 +574,7 @@ Libro::Instantanea Libro::instantanea() const {
 
 void Libro::restaurar(const Instantanea& ins) {
     hojas_.clear();
-    dependientes_.clear();
-    depRangos_.clear();
+    limpiarDependencias();
     for (const auto& g : ins.hojas) {
         Hoja h;
         h.nombre = g.nombre;
