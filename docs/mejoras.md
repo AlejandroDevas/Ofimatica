@@ -32,7 +32,7 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
 
 - [x] 6. Hoja: indexar `depRangos_` por bloques de filas. Hoy cada cambio
   recorre la lista completa de rangos.
-- [ ] 7. Hoja: al renombrar una hoja, reescribir las fórmulas desde su árbol
+- [x] 7. Hoja: al renombrar una hoja, reescribir las fórmulas desde su árbol
   compilado, en lugar de reemplazar texto.
 - [ ] 8. Hoja: bordes, colores, combinar celdas y fijar la primera fila (también en ODS y XLSX).
 - [ ] 9. Hoja: arranque más rápido (hoy 186 ms, por preparar las 65 536 filas).

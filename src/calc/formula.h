@@ -72,6 +72,9 @@ public:
     // La formula tras insertar (n > 0) o eliminar (n < 0) filas o columnas desde
     // "desde" en la hoja "hoja". Las referencias sin hoja se ajustan solo si
     // sinHojaEsEsa (la formula esta en esa misma hoja). Lo eliminado queda #REF!.
+    // La formula con las referencias a la hoja "viejo" (sin distinguir mayusculas)
+    // apuntando a "nuevo"; las comillas se ponen si hacen falta.
+    std::string conHojaRenombrada(const std::string& viejo, const std::string& nuevo, const Regional& reg) const;
     std::string conEstructura(bool filas, int desde, int n, const std::string& hoja, bool sinHojaEsEsa,
                               const Regional& reg) const;
     // Texto en la sintaxis del usuario, o en OpenFormula para ODS ("of:=SUM([.A1:.B2])").

@@ -61,14 +61,9 @@ bool Libro::renombrarHoja(int h, const std::string& nombre) {
             for (const Formula::Rango& r : c.formula->referencias())
                 if (!r.hoja.empty() && mayusculas(r.hoja) == mayusculas(viejo)) usa = true;
             if (!usa) continue;
-            // reescribir el texto: compilar con el nombre viejo reemplazado
-            std::string t = c.crudo;
-            std::string buscado = viejo + "!", buscado2 = "'" + viejo + "'!";
-            std::string nuevo = (n.find(' ') != std::string::npos ? "'" + n + "'" : n) + "!";
-            for (const std::string& b : {buscado2, buscado}) {
-                size_t p = 0;
-                while ((p = t.find(b, p)) != std::string::npos) { t.replace(p, b.size(), nuevo); p += nuevo.size(); }
-            }
+            // reescribir desde el arbol: el texto de la formula puede tener el mismo
+            // nombre dentro de un texto entre comillas o de otro nombre de hoja
+            std::string t = "=" + c.formula->conHojaRenombrada(viejo, n, regional);
             c.crudo = t;
             c.formula.reset(new Formula(Formula::compilar(t.substr(1), regional)));
         }

@@ -1017,6 +1017,7 @@ public:
     // insertar/eliminar filas o columnas (ver Formula::conEstructura)
     struct Estructura { bool activa = false, filas = true; int desde = 0, n = 0; std::string hoja; bool sinHojaEsEsa = false; };
     Estructura est;
+    std::string renombrarDe, renombrarA;   // ver Formula::conHojaRenombrada
 
 private:
     bool aplica(const Ref& r) const {
@@ -1079,6 +1080,10 @@ private:
     std::string ref(const Ref& a0, const Ref* b0) {
         Ref a, b;
         if (!mover(a0, a) || (b0 && !mover(*b0, b))) return "#REF!";
+        if (!renombrarDe.empty() && !a.hoja.empty() && mayusculas(a.hoja) == mayusculas(renombrarDe)) {
+            a.hoja = renombrarA;
+            if (b0) b.hoja = renombrarA;
+        }
         if (est.activa) {
             Ref bb = b0 ? b : a;
             if (!estructurar(a, bb, b0 != nullptr)) return "#REF!";
@@ -1112,6 +1117,14 @@ std::string Formula::conEstructura(bool filas, int desde, int n, const std::stri
     imp.est.n = n;
     imp.est.hoja = hoja;
     imp.est.sinHojaEsEsa = sinHojaEsEsa;
+    return imp.nodo(raiz_);
+}
+
+std::string Formula::conHojaRenombrada(const std::string& viejo, const std::string& nuevo, const Regional& reg) const {
+    if (!valida()) return "";
+    Impresor imp(*this, reg, false);
+    imp.renombrarDe = viejo;
+    imp.renombrarA = nuevo;
     return imp.nodo(raiz_);
 }
 

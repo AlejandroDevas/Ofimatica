@@ -447,3 +447,24 @@ PRUEBA("rendimiento: muchas formulas de rango (sumas moviles)") {
     for (int f = 1; f <= 10; f++) esperado += l.valor(0, f, 0).num;
     CHECK_EQ(num(l, 1, 1), esperado);
 }
+
+PRUEBA("hojas: renombrar no toca textos ni otros nombres parecidos") {
+    Libro l;
+    int a = l.agregarHoja("Datos");
+    l.agregarHoja("MisDatos");
+    l.poner(a, 0, 0, "5");
+    l.poner(a + 1, 0, 0, "7");
+    l.poner(0, 0, 0, "=Datos!A1+MisDatos!A1");
+    l.poner(0, 1, 0, "=datos!A1*2");                       // en minusculas
+    l.poner(0, 2, 0, "=\"Datos!\"&Datos!A1");               // el texto entre comillas no se toca
+    l.poner(0, 3, 0, "=SUMA(Datos!A1:A3)");
+    CHECK(l.renombrarHoja(a, "Ventas 2024"));
+    CHECK_EQ(l.crudo(0, 0, 0), std::string("='Ventas 2024'!A1+MisDatos!A1"));
+    CHECK_EQ(l.crudo(0, 1, 0), std::string("='Ventas 2024'!A1*2"));
+    CHECK_EQ(l.crudo(0, 2, 0), std::string("=\"Datos!\"&'Ventas 2024'!A1"));
+    CHECK_EQ(l.crudo(0, 3, 0), std::string("=SUMA('Ventas 2024'!A1:A3)"));
+    CHECK_EQ(num(l, 0, 0), 12.0);
+    CHECK_EQ(ver(l, 2, 0), std::string("Datos!5"));
+    l.poner(a, 0, 0, "10");                                 // las dependencias siguen vivas
+    CHECK_EQ(num(l, 1, 0), 20.0);
+}
