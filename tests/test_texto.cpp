@@ -1,5 +1,7 @@
 #include <cstdlib>
 #include "prueba.h"
+#include <cstdio>
+#include "../src/texto/corrector.h"
 #include "../src/comun/archivo.h"
 #include "../src/comun/zip.h"
 #include "../src/texto/doc_texto.h"
@@ -187,4 +189,53 @@ PRUEBA("texto: DOCX de LibreOffice con títulos numerados") {
     auto ps = d.parrafos();
     CHECK(ps.size() == 2 && ps[0].tipo == estilo::TITULO1 && !ps[0].lista && ps[1].lista);
     archivo::borrar(r);
+}
+
+namespace {
+std::vector<std::string> separar(const std::string& t) {
+    std::vector<std::string> v;
+    corrector::palabras(t, [&](size_t a, size_t z) { v.push_back(t.substr(a, z - a)); });
+    return v;
+}
+}  // namespace
+
+PRUEBA("corrector: separar palabras en UTF-8") {
+    std::vector<std::string> v = separar("¿Cómo estás? ¡Bien! «Casa» —dijo— “árbol” y el 3er MP3 de 2024; don't, Ñandú…");
+    std::vector<std::string> esperado = {"Cómo", "estás", "Bien", "Casa", "dijo", "árbol", "el", "de", "don't", "Ñandú"};
+    CHECK_EQ(v.size(), esperado.size());
+    for (size_t i = 0; i < v.size() && i < esperado.size(); i++) CHECK_EQ(v[i], esperado[i]);
+    CHECK(separar("a y o").empty());                           // de una letra: no se revisan
+    CHECK_EQ(separar("casa'").size(), static_cast<size_t>(1));
+    CHECK_EQ(separar("casa'")[0], std::string("casa"));        // el apostrofo del final no
+    CHECK_EQ(separar("bien-hecho").size(), static_cast<size_t>(2));
+    CHECK_EQ(separar("Пример ελληνικά").size(), static_cast<size_t>(2));   // otros alfabetos
+    CHECK(separar(std::string("\xff\xfe abc\xc3", 7)).size() == 1);       // UTF-8 roto: no se cae
+}
+
+PRUEBA("corrector: Hunspell con diccionario en español (si esta instalado)") {
+    Hunspell h;
+    std::string error;
+    bool exigir = std::getenv("MI_OFIMATICA_EXIGIR_HUNSPELL") != nullptr;
+    if (!h.cargar("", error)) {
+        std::printf("    [Hunspell no disponible: se salta]\n");
+        CHECK(!exigir);
+        CHECK(!error.empty());
+        return;
+    }
+    std::printf("    [Hunspell con %s]\n", h.diccionario().c_str());
+    for (const char* bien : {"casa", "Cómo", "árbol", "ñandú", "estás", "pingüino", "Ciudad"}) {
+        bool ok = h.bien(bien);
+        if (!ok) std::printf("    marcada sin razón: %s\n", bien);
+        CHECK(ok);
+    }
+    for (const char* mal : {"cása", "kasa", "arbolito_", "pinguinoo", "esttás"}) {
+        bool ok = h.bien(mal);
+        if (ok) std::printf("    no se marcó: %s\n", mal);
+        CHECK(!ok);
+    }
+    // el texto de un documento entero: ninguna palabra correcta queda marcada
+    std::string t = "¿Cómo están? «Buenos días», dijo el señor. ¡Qué alegría!";
+    int marcadas = 0;
+    corrector::palabras(t, [&](size_t a, size_t z) { if (!h.bien(t.substr(a, z - a))) marcadas++; });
+    CHECK_EQ(marcadas, 0);
 }

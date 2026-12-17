@@ -12,14 +12,19 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Dependencias
-        run: pacman -Syu --noconfirm --needed base-devel fltk libjpeg-turbo zlib git
+        # hunspell: el corrector se prueba de verdad (en la maquina sin el, la prueba se salta)
+        run: pacman -Syu --noconfirm --needed base-devel fltk libjpeg-turbo zlib git hunspell hunspell-es_any
       - uses: actions/checkout@v4
       - name: Compilar
         run: make -j"$(nproc)"
       - name: Pruebas
         run: make test
+        env:
+          MI_OFIMATICA_EXIGIR_HUNSPELL: "1"
       - name: Pruebas con ASan y UBSan
         run: make asan
+        env:
+          MI_OFIMATICA_EXIGIR_HUNSPELL: "1"
 
   libreoffice:
     # Nuestros ODT/ODS/ODP pasan por LibreOffice (ODF, Office y PDF) y se vuelven a leer

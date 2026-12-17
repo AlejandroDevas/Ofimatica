@@ -4,6 +4,7 @@
 #include <string>
 #include <FL/Fl_Text_Buffer.H>
 #include <FL/Fl_Text_Display.H>
+#include "corrector.h"
 
 // Corrector ortografico opcional. Carga libhunspell con dlopen solo cuando el
 // usuario lo activa: si no esta instalada, el programa funciona igual y avisa
@@ -16,7 +17,7 @@ public:
 
     bool activar();          // false si no hay biblioteca o diccionario (ver error())
     void desactivar();       // quita las marcas
-    bool activa() const { return manejador_ != nullptr; }
+    bool activa() const { return hunspell_.cargado(); }
     const std::string& error() const { return error_; }
 
     void revisarTodo();
@@ -25,11 +26,7 @@ public:
 private:
     Fl_Text_Display* vista_;
     Fl_Text_Buffer* estilos_;
-    void* biblioteca_ = nullptr;
-    void* manejador_ = nullptr;
-    void* (*crear_)(const char*, const char*) = nullptr;
-    int (*revisar_)(void*, const char*) = nullptr;
-    void (*destruir_)(void*) = nullptr;
+    Hunspell hunspell_;
     std::string error_;
     int pendienteIni_ = -1, pendienteFin_ = -1;   // zona que falta revisar
 

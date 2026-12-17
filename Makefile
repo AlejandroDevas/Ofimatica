@@ -42,7 +42,7 @@ OBJ_LANZADOR = $(LANZADOR:.cpp=.o)
 # (codigo sin FLTK), por eso la lista de objetos de cada modulo es explicita.
 PRUEBAS     = $(wildcard tests/*.cpp)
 OBJ_PRUEBAS = $(PRUEBAS:.cpp=.o)
-MODELOS     = src/calc/formula.o src/calc/libro.o src/calc/ods.o src/calc/xlsx.o src/calc/grafico_datos.o src/calc/busqueda.o src/texto/doc_texto.o src/texto/odt.o src/texto/markdown.o src/texto/docx.o \
+MODELOS     = src/calc/formula.o src/calc/libro.o src/calc/ods.o src/calc/xlsx.o src/calc/grafico_datos.o src/calc/busqueda.o src/texto/doc_texto.o src/texto/odt.o src/texto/markdown.o src/texto/docx.o src/texto/corrector.o \
               src/presenta/presentacion.o src/presenta/odp.o src/presenta/pptx.o
 
 OBJETOS   = $(OBJ_COMUN) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(OBJ_LANZADOR) $(OBJ_PRUEBAS) tools/muestras.o
