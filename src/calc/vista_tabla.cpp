@@ -40,6 +40,15 @@ void VistaTabla::ponerHoja(int h) {
     redraw();
 }
 
+void VistaTabla::recargarAnchos() {
+    int fila = row_position(), col = col_position();
+    anchosPorDefecto();
+    for (auto& kv : libro_->anchosColumnas(hoja_)) col_width(kv.first, kv.second);
+    row_position(fila);
+    col_position(col);
+    redraw();
+}
+
 void VistaTabla::guardarAnchos() {
     // solo puede haber cambiado una columna visible
     int r1, r2, c1, c2;

@@ -17,6 +17,7 @@ public:
 
     int hoja() const { return hoja_; }
     void ponerHoja(int h);                 // cambia de hoja y aplica sus anchos de columna
+    void recargarAnchos();                 // relee los anchos sin mover la seleccion ni el desplazamiento
 
     int filaSel() const { return fSel_; }
     int colSel() const { return cSel_; }

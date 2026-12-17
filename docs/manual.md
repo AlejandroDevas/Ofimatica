@@ -61,8 +61,11 @@ se separan con `;`.
 - Referencias: `A1`, `$A$1` (fija al copiar), rangos `A1:C10` y otras hojas: `Hoja2!A1`, `'Mis datos'!B3`.
 - Operadores: `+ - * / ^ &` (une textos), `%`, y comparaciones `= <> < > <= >=`.
 - Funciones (en español o en inglés): SUMA, PROMEDIO, MAX, MIN, CONTAR,
-  CONTARA, SI, Y, O, NO, REDONDEAR, ABS, ENTERO, RAIZ, PI, HOY, CONCATENAR,
-  LARGO, MAYUSC, MINUSC, SUMAR.SI, CONTAR.SI.
+  CONTARA, SI, Y, O, NO, REDONDEAR, REDONDEAR.MAS, REDONDEAR.MENOS, ABS,
+  ENTERO, RAIZ, PI, CONCATENAR, LARGO, MAYUSC, MINUSC, IZQUIERDA, DERECHA,
+  EXTRAE, ESPACIOS, SUMAR.SI, CONTAR.SI, BUSCARV, SI.ERROR, y de fechas HOY,
+  AHORA, FECHA, DIA, MES, AÑO.
+- `#N/A`: BUSCARV no encontró el valor.
 - Errores: `#DIV/0!` (división por cero), `#REF!` (celda u hoja que no
   existe), `#NOMBRE?` (función desconocida), `#VALOR!` (texto donde va un
   número), `#CICLO!` (la fórmula se usa a sí misma). Si la fórmula está mal
@@ -83,6 +86,10 @@ se separan con `;`.
 - **Formato → Celdas** (Ctrl+1): número con decimales, porcentaje, moneda,
   fecha, texto; alineación y negrita. Atajos: Ctrl+B negrita, Ctrl+Shift+4 moneda, Ctrl+Shift+5 porcentaje.
 - Ancho de columna: arrastra el borde de la letra de la columna, o **Formato → Ancho de columna**.
+- **Hoja → Insertar / Eliminar filas** (Ctrl++ y Ctrl+-) y columnas (con Shift):
+  actúan sobre las filas o columnas del rango elegido, y también están en el menú del
+  clic derecho. Las fórmulas se ajustan solas; las que apuntaban a lo eliminado
+  muestran `#REF!`. Se puede deshacer.
 - **Hojas**: las pestañas de abajo. El botón **+** agrega una hoja y el doble clic la
   renombra. Ctrl+RePág y Ctrl+AvPág pasan de una hoja a otra.
 - **Datos → Ordenar**: ordena el rango elegido por la columna de la celda activa. Si no

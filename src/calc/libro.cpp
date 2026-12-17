@@ -536,6 +536,83 @@ std::vector<std::vector<std::string>> Libro::leerTsv(const std::string& texto) {
     return filas;
 }
 
+Libro::Instantanea Libro::instantanea() const {
+    Instantanea r;
+    for (int h = 0; h < hojas(); h++) {
+        Instantanea::HojaGuardada g;
+        g.nombre = hojas_[h].nombre;
+        g.anchos = hojas_[h].anchos;
+        recorrer(h, [&](int f, int c, const std::string& crudo, const Formato& fmt) { g.celdas.push_back({f, c, crudo, fmt}); });
+        r.hojas.push_back(std::move(g));
+    }
+    return r;
+}
+
+void Libro::restaurar(const Instantanea& ins) {
+    hojas_.clear();
+    dependientes_.clear();
+    depRangos_.clear();
+    for (const auto& g : ins.hojas) {
+        Hoja h;
+        h.nombre = g.nombre;
+        h.anchos = g.anchos;
+        hojas_.push_back(std::move(h));
+    }
+    if (hojas_.empty()) { vaciar(); return; }
+    // primero todas las hojas existen, despues las celdas (las formulas nombran otras hojas)
+    for (int h = 0; h < hojas(); h++)
+        for (const CeldaGuardada& c : ins.hojas[h].celdas) {
+            ponerFormato(h, c.f, c.c, c.fmt);
+            poner(h, c.f, c.c, c.crudo);
+        }
+}
+
+int Libro::estructura(int h, bool filas, int desde, int n) {
+    if (h < 0 || h >= hojas() || n == 0 || desde < 0) return 0;
+    const std::string nombre = hojas_[h].nombre;
+    int limite = filas ? FILAS : COLUMNAS;
+    int perdidas = 0;
+    Instantanea ins = instantanea();
+    for (int s = 0; s < hojas(); s++) {
+        auto& celdas = ins.hojas[s].celdas;
+        std::vector<CeldaGuardada> nuevas;
+        nuevas.reserve(celdas.size());
+        for (CeldaGuardada c : celdas) {
+            // la formula: compilada otra vez (la de la celda puede no existir si es texto)
+            if (c.crudo.size() > 1 && c.crudo[0] == '=') {
+                Formula fx = Formula::compilar(c.crudo.substr(1), regional);
+                if (fx.valida()) c.crudo = "=" + fx.conEstructura(filas, desde, n, nombre, s == h, regional);
+            }
+            if (s == h) {
+                int& x = filas ? c.f : c.c;
+                if (n > 0 && x >= desde) {
+                    x += n;
+                    if (x >= limite) { if (!c.crudo.empty()) perdidas++; continue; }
+                } else if (n < 0 && x >= desde) {
+                    if (x < desde - n) continue;   // eliminada
+                    x += n;
+                }
+            }
+            nuevas.push_back(c);
+        }
+        celdas = std::move(nuevas);
+        if (s == h && !filas) {
+            std::map<int, int> anchos;
+            for (auto& kv : ins.hojas[s].anchos) {
+                int c = kv.first;
+                if (c >= desde) {
+                    if (n < 0 && c < desde - n) continue;
+                    c += n;
+                }
+                if (c >= 0 && c < COLUMNAS) anchos[c] = kv.second;
+            }
+            ins.hojas[s].anchos = anchos;
+        }
+    }
+    restaurar(ins);
+    return perdidas;
+}
+
 std::string Libro::desplazar(const std::string& texto, int df, int dc) const {
     if (texto.size() < 2 || texto[0] != '=') return texto;
     Formula fx = Formula::compilar(texto.substr(1), regional);

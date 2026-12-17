@@ -259,3 +259,93 @@ PRUEBA("grafico: datos de un rango con encabezados y etiquetas") {
     escalaEje(-12, 30, a, b, p);
     CHECK_EQ(a, -20.0); CHECK_EQ(b, 30.0); CHECK_EQ(p, 10.0);
 }
+
+PRUEBA("formula: funciones de busqueda, fecha, texto y redondeo") {
+    Libro l;
+    const char* tabla[4][2] = {{"pera", "10"}, {"manzana", "20"}, {"uva", "30"}, {"kiwi", ""}};
+    for (int f = 0; f < 4; f++) { l.poner(0, f, 0, tabla[f][0]); l.poner(0, f, 1, tabla[f][1]); }
+    for (int f = 0; f < 4; f++) l.poner(0, f, 3, std::to_string((f + 1) * 100));   // D1:D4 = 100..400
+    l.poner(0, 0, 4, "a"); l.poner(0, 1, 4, "b"); l.poner(0, 2, 4, "c"); l.poner(0, 3, 4, "d");
+    struct { const char* f; const char* esperado; } casos[] = {
+        {"=BUSCARV(\"MANZANA\",A1:B4,2,FALSO)", "20"},
+        {"=VLOOKUP(\"kiwi\",A1:B4,2,0)", "0"},
+        {"=BUSCARV(\"mango\",A1:B4,2,FALSO)", "#N/A"},
+        {"=BUSCARV(\"pera\",A1:B4,3,FALSO)", "#REF!"},
+        {"=BUSCARV(250,D1:E4,2)", "b"},          // aproximado: el ultimo <= 250
+        {"=BUSCARV(50,D1:E4,2)", "#N/A"},
+        {"=SI.ERROR(1/0,\"nada\")", "nada"},
+        {"=IFERROR(5,0)", "5"},
+        {"=DIA(FECHA(2024,2,29))", "29"},
+        {"=MES(FECHA(2024,14,1))", "2"},         // el mes 14 es febrero del año siguiente
+        {"=A\xC3\x91O(FECHA(2024,14,1))", "2025"},
+        {"=a\xC3\xB1o(FECHA(2000,1,1))", "2000"},  // en minusculas tambien
+        {"=YEAR(45000)", "2023"},
+        {"=FECHA(2024,3,0)-FECHA(2024,2,1)", "28"},
+        {"=IZQUIERDA(\"camión\",5)", "camió"},
+        {"=DERECHA(\"camión\",3)", "ión"},
+        {"=LEFT(\"hola\")", "h"},
+        {"=EXTRAE(\"ñandú feliz\",2,4)", "andú"},
+        {"=ESPACIOS(\"  mucho   espacio  \")", "mucho espacio"},
+        {"=REDONDEAR.MAS(2.121,2)", "2.13"},
+        {"=REDONDEAR.MENOS(-2.129,2)", "-2.12"},
+        {"=ROUNDUP(1234,-2)", "1300"},
+    };
+    for (auto& k : casos) {
+        l.poner(0, 10, 0, k.f);
+        CHECK_EQ(ver(l, 10, 0) + "  <- " + k.f, std::string(k.esperado) + "  <- " + k.f);
+    }
+    l.poner(0, 10, 0, "=FECHA(2024,12,25)");
+    CHECK_EQ(ver(l, 10, 0), std::string("25/12/2024"));   // se muestra como fecha
+    l.poner(0, 10, 0, "=AHORA()");
+    CHECK(num(l, 10, 0) > 46000);
+}
+
+PRUEBA("formula: insertar y eliminar filas y columnas") {
+    Libro l;
+    for (int f = 0; f < 5; f++) l.poner(0, f, 0, std::to_string(f + 1));   // A1:A5 = 1..5
+    l.poner(0, 0, 2, "=SUMA(A1:A5)");
+    l.poner(0, 1, 2, "=A4*10");
+    l.poner(0, 2, 2, "=$A$5");
+    int h2 = l.agregarHoja("Otra");
+    l.poner(h2, 0, 0, "=Hoja1!A5+Hoja1!C1");
+    l.poner(h2, 1, 0, "=A1");                  // misma hoja: no se toca
+
+    CHECK_EQ(l.insertarFilas(0, 2, 2), 0);     // dos filas antes de la fila 3
+    CHECK_EQ(l.crudo(0, 6, 0), std::string("5"));
+    CHECK_EQ(l.crudo(0, 0, 2), std::string("=SUMA(A1:A7)"));   // el rango crece
+    CHECK_EQ(l.crudo(0, 1, 2), std::string("=A6*10"));
+    CHECK_EQ(l.crudo(0, 4, 2), std::string("=$A$7"));         // tambien las absolutas
+    CHECK_EQ(l.crudo(h2, 0, 0), std::string("=Hoja1!A7+Hoja1!C1"));
+    CHECK_EQ(l.crudo(h2, 1, 0), std::string("=A1"));
+    CHECK_EQ(num(l, 0, 2), 15.0);
+
+    CHECK_EQ(l.eliminarFilas(0, 5, 1), 0);     // borra la fila 6 (el 4)
+    CHECK_EQ(l.crudo(0, 1, 2), std::string("=#REF!*10"));
+    CHECK_EQ(ver(l, 1, 2), std::string("#REF!"));
+    CHECK_EQ(l.crudo(0, 0, 2), std::string("=SUMA(A1:A6)"));
+    CHECK_EQ(num(l, 0, 2), 11.0);
+
+    l.ponerAnchoColumna(0, 2, 150);
+    l.insertarColumnas(0, 0, 1);               // una columna antes de A
+    CHECK_EQ(l.crudo(0, 0, 3), std::string("=SUMA(B1:B6)"));
+    CHECK_EQ(l.anchoColumna(0, 3), 150);
+    CHECK_EQ(l.crudo(h2, 0, 0), std::string("=Hoja1!B6+Hoja1!D1"));
+    l.eliminarColumnas(0, 1, 1);               // borra B (los numeros)
+    CHECK_EQ(ver(l, 0, 2), std::string("#REF!"));
+    CHECK_EQ(l.anchoColumna(0, 2), 150);
+
+    // insertar al final empuja celdas fuera de la hoja: se cuentan
+    Libro m;
+    m.poner(0, Libro::FILAS - 1, 0, "borde");
+    CHECK_EQ(m.insertarFilas(0, 0, 1), 1);
+
+    // deshacer con una instantanea
+    Libro k;
+    k.poner(0, 0, 0, "x");
+    k.poner(0, 1, 0, "=A1");
+    auto ins = k.instantanea();
+    k.eliminarFilas(0, 0, 1);
+    k.restaurar(ins);
+    CHECK_EQ(k.crudo(0, 1, 0), std::string("=A1"));
+    CHECK_EQ(ver(k, 1, 0), std::string("x"));
+}

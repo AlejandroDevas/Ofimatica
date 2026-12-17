@@ -88,6 +88,22 @@ public:
     // Texto separado por tabuladores (lo que se muestra), para el portapapeles.
     std::string aTsv(int h, int f1, int c1, int f2, int c2);
     static std::vector<std::vector<std::string>> leerTsv(const std::string& texto);
+    // Insertar o eliminar filas y columnas: mueve las celdas (y anchos) y ajusta las
+    // formulas de todo el libro que apuntan a esa hoja. Devuelve cuantas celdas con
+    // datos se perdieron (las que quedan fuera de la hoja al insertar).
+    int insertarFilas(int h, int fila, int n) { return estructura(h, true, fila, n); }
+    int eliminarFilas(int h, int fila, int n) { return estructura(h, true, fila, -n); }
+    int insertarColumnas(int h, int col, int n) { return estructura(h, false, col, n); }
+    int eliminarColumnas(int h, int col, int n) { return estructura(h, false, col, -n); }
+
+    // Copia completa del libro (para deshacer cambios que tocan todo).
+    struct Instantanea {
+        struct HojaGuardada { std::string nombre; std::vector<CeldaGuardada> celdas; std::map<int, int> anchos; };
+        std::vector<HojaGuardada> hojas;
+    };
+    Instantanea instantanea() const;
+    void restaurar(const Instantanea& i);
+
     // "=A1+$B$2" desplazada df filas y dc columnas; el texto que no es formula queda igual.
     std::string desplazar(const std::string& texto, int df, int dc) const;
 
@@ -144,6 +160,7 @@ private:
     void reconstruirDependencias();            // tras agregar, quitar o renombrar hojas
     void recorrerCeldas(int h, int f1, int c1, int f2, int c2, const std::function<void(int, int, Celda&)>& fn);
     std::string nombreLibre() const;
+    int estructura(int h, bool filas, int desde, int n);
 };
 
 #endif

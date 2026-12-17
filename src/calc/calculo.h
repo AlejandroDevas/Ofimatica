@@ -41,6 +41,8 @@ private:
     struct Cambio {
         int hoja, f1, c1, f2, c2;
         std::vector<Libro::CeldaGuardada> antes, despues;
+        // cambios que mueven todo (insertar o eliminar filas): el libro entero
+        std::shared_ptr<Libro::Instantanea> todoAntes, todoDespues;
     };
     // Lo ultimo que se copio desde esta ventana: si el portapapeles trae el mismo
     // texto, se pegan las formulas y formatos y no solo lo que se veia.
@@ -102,6 +104,8 @@ private:
     void imprimir();
     void exportarPdf();
     void graficar();
+    // Inserta o elimina las filas (o columnas) del rango elegido.
+    void estructura(bool filas, bool insertar);
 };
 
 #endif

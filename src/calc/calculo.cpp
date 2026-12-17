@@ -182,6 +182,10 @@ void Calculo::construirMenu() {
     menu_->add("Formato/Fecha", 0, [](Fl_Widget*, void* v) { deMenu(v)->ponerTipoFormato(Formato::FECHA); }, this, FL_MENU_DIVIDER);
     menu_->add("Formato/Ancho de columna...", 0, [](Fl_Widget*, void* v) { deMenu(v)->anchoColumna(); }, this);
 
+    menu_->add("Hoja/Insertar filas", FL_COMMAND + '+', [](Fl_Widget*, void* v) { deMenu(v)->estructura(true, true); }, this);
+    menu_->add("Hoja/Eliminar filas", FL_COMMAND + '-', [](Fl_Widget*, void* v) { deMenu(v)->estructura(true, false); }, this);
+    menu_->add("Hoja/Insertar columnas", FL_COMMAND + FL_SHIFT + '+', [](Fl_Widget*, void* v) { deMenu(v)->estructura(false, true); }, this);
+    menu_->add("Hoja/Eliminar columnas", FL_COMMAND + FL_SHIFT + '-', [](Fl_Widget*, void* v) { deMenu(v)->estructura(false, false); }, this, FL_MENU_DIVIDER);
     menu_->add("Hoja/Nueva hoja", FL_SHIFT + FL_F + 11, [](Fl_Widget*, void* v) { deMenu(v)->nuevaHoja(); }, this);
     menu_->add("Hoja/Renombrar...", 0, [](Fl_Widget*, void* v) { deMenu(v)->renombrarHoja(); }, this);
     menu_->add("Hoja/Eliminar", 0, [](Fl_Widget*, void* v) { deMenu(v)->eliminarHoja(); }, this, FL_MENU_DIVIDER);
@@ -394,7 +398,10 @@ void Calculo::cambiar(int f1, int c1, int f2, int c2, const std::function<void()
 void Calculo::aplicar(const Cambio& c, bool haciaAtras) {
     editando_ = false;
     if (c.hoja != hoja() && c.hoja < libro_.hojas()) { tabla_->ponerHoja(c.hoja); reconstruirPestanas(); }
-    libro_.restaurarRango(c.hoja, c.f1, c.c1, c.f2, c.c2, haciaAtras ? c.antes : c.despues);
+    if (c.todoAntes) {
+        libro_.restaurar(haciaAtras ? *c.todoAntes : *c.todoDespues);
+        tabla_->recargarAnchos();
+    } else libro_.restaurarRango(c.hoja, c.f1, c.c1, c.f2, c.c2, haciaAtras ? c.antes : c.despues);
     tabla_->seleccionarRango(c.f1, c.c1, c.f2, c.c2);
     gestor_->marcarModificado();
     actualizarBarra();
@@ -641,7 +648,11 @@ void Calculo::menuContextual(int x, int y) {
         {"Copiar", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
         {"Pegar", 0, nullptr, nullptr, FL_MENU_DIVIDER, 0, 0, 0, 0},
         {"Borrar contenido", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
-        {"Formato de celdas...", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+        {"Formato de celdas...", 0, nullptr, nullptr, FL_MENU_DIVIDER, 0, 0, 0, 0},
+        {"Insertar filas", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+        {"Eliminar filas", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+        {"Insertar columnas", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
+        {"Eliminar columnas", 0, nullptr, nullptr, 0, 0, 0, 0, 0},
         {nullptr, 0, nullptr, nullptr, 0, 0, 0, 0, 0},
     };
     (void)x; (void)y;
@@ -654,6 +665,10 @@ void Calculo::menuContextual(int x, int y) {
         case 2: Fl::paste(*tabla_, 1); break;
         case 3: borrarSeleccion(); break;
         case 4: dialogoFormato(); break;
+        case 5: estructura(true, true); break;
+        case 6: estructura(true, false); break;
+        case 7: estructura(false, true); break;
+        case 8: estructura(false, false); break;
     }
 }
 
@@ -683,4 +698,35 @@ void Calculo::graficar() {
     if (!d.error.empty()) { fl_alert("%s\n\nElige un rango con números (y, si quieres, títulos en la primera fila y columna).", d.error.c_str()); return; }
     std::string titulo = d.series.size() == 1 ? d.series[0].nombre : libro_.nombreHoja(hoja());
     grafico::mostrar(d, titulo);
+}
+
+void Calculo::estructura(bool filas, bool insertar) {
+    confirmarEdicion();
+    int f1, c1, f2, c2;
+    tabla_->rango(f1, c1, f2, c2);
+    int desde = filas ? f1 : c1;
+    int n = filas ? f2 - f1 + 1 : c2 - c1 + 1;
+    int h = hoja();
+    if (insertar) {
+        // lo que cae fuera de la hoja se pierde: avisar antes
+        int uf, uc;
+        libro_.areaUsada(h, uf, uc);
+        int ultimo = filas ? uf : uc, limite = filas ? Libro::FILAS : Libro::COLUMNAS;
+        if (ultimo + n >= limite &&
+            fl_choice("Hay datos al final de la hoja que quedarían fuera. ¿Insertar de todos modos?",
+                      "Cancelar", "Insertar", nullptr) != 1) return;
+    }
+    Cambio c;
+    c.hoja = h;
+    c.f1 = f1; c.c1 = c1; c.f2 = f2; c.c2 = c2;
+    c.todoAntes = std::make_shared<Libro::Instantanea>(libro_.instantanea());
+    if (insertar) filas ? libro_.insertarFilas(h, desde, n) : libro_.insertarColumnas(h, desde, n);
+    else filas ? libro_.eliminarFilas(h, desde, n) : libro_.eliminarColumnas(h, desde, n);
+    c.todoDespues = std::make_shared<Libro::Instantanea>(libro_.instantanea());
+    deshacer_.push_back(std::move(c));
+    rehacer_.clear();
+    gestor_->marcarModificado();
+    if (!filas) tabla_->recargarAnchos();
+    actualizarBarra();
+    tabla_->redraw();
 }

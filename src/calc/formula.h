@@ -69,6 +69,11 @@ public:
     // La formula desplazada (al copiar o rellenar): las referencias relativas se
     // mueven; las que caen fuera de la hoja quedan como #REF!.
     std::string desplazada(int df, int dc, const Regional& reg) const;
+    // La formula tras insertar (n > 0) o eliminar (n < 0) filas o columnas desde
+    // "desde" en la hoja "hoja". Las referencias sin hoja se ajustan solo si
+    // sinHojaEsEsa (la formula esta en esa misma hoja). Lo eliminado queda #REF!.
+    std::string conEstructura(bool filas, int desde, int n, const std::string& hoja, bool sinHojaEsEsa,
+                              const Regional& reg) const;
     // Texto en la sintaxis del usuario, o en OpenFormula para ODS ("of:=SUM([.A1:.B2])").
     std::string texto(const Regional& reg) const;
     std::string openFormula() const;

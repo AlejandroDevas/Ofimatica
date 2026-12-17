@@ -18,8 +18,8 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
 
 - [ ] 1. Probar los archivos en LibreOffice y en Office en las dos direcciones,
   con archivos reales en `tests/datos/` y en las pruebas.
-- [ ] 2. Hoja: insertar y eliminar filas y columnas, moviendo las referencias.
-- [ ] 3. Hoja: más funciones:
+- [x] 2. Hoja: insertar y eliminar filas y columnas, moviendo las referencias.
+- [x] 3. Hoja: más funciones:
   - BUSCARV y SI.ERROR;
   - fechas: FECHA, AHORA, DIA, MES, AÑO;
   - texto: IZQUIERDA, DERECHA, EXTRAE, ESPACIOS;

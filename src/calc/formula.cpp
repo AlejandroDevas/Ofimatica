@@ -79,7 +79,9 @@ namespace {
 
 enum Funcion { F_SUMA, F_PROMEDIO, F_MAX, F_MIN, F_SI, F_Y, F_O, F_NO, F_CONTAR, F_CONTARA,
                F_REDONDEAR, F_ABS, F_HOY, F_CONCATENAR, F_LARGO, F_MAYUSC, F_MINUSC, F_RAIZ,
-               F_ENTERO, F_PI, F_SUMARSI, F_CONTARSI, F_DESCONOCIDA };
+               F_ENTERO, F_PI, F_SUMARSI, F_CONTARSI, F_BUSCARV, F_SIERROR, F_FECHA, F_AHORA, F_DIA,
+               F_MES, F_ANO, F_IZQUIERDA, F_DERECHA, F_EXTRAE, F_ESPACIOS, F_REDMAS, F_REDMENOS,
+               F_DESCONOCIDA };
 
 struct InfoFuncion { const char* es; const char* en; Funcion id; int minArgs, maxArgs; };
 const InfoFuncion FUNCIONES[] = {
@@ -94,6 +96,13 @@ const InfoFuncion FUNCIONES[] = {
     {"MINUSC", "LOWER", F_MINUSC, 1, 1},       {"RAIZ", "SQRT", F_RAIZ, 1, 1},
     {"ENTERO", "INT", F_ENTERO, 1, 1},         {"PI", "PI", F_PI, 0, 0},
     {"SUMAR.SI", "SUMIF", F_SUMARSI, 2, 3},    {"CONTAR.SI", "COUNTIF", F_CONTARSI, 2, 2},
+    {"BUSCARV", "VLOOKUP", F_BUSCARV, 3, 4},   {"SI.ERROR", "IFERROR", F_SIERROR, 2, 2},
+    {"FECHA", "DATE", F_FECHA, 3, 3},          {"AHORA", "NOW", F_AHORA, 0, 0},
+    {"DIA", "DAY", F_DIA, 1, 1},               {"MES", "MONTH", F_MES, 1, 1},
+    {"A\xC3\x91O", "YEAR", F_ANO, 1, 1},        {"IZQUIERDA", "LEFT", F_IZQUIERDA, 1, 2},
+    {"DERECHA", "RIGHT", F_DERECHA, 1, 2},     {"EXTRAE", "MID", F_EXTRAE, 3, 3},
+    {"ESPACIOS", "TRIM", F_ESPACIOS, 1, 1},    {"REDONDEAR.MAS", "ROUNDUP", F_REDMAS, 1, 2},
+    {"REDONDEAR.MENOS", "ROUNDDOWN", F_REDMENOS, 1, 2},
 };
 
 const InfoFuncion* buscarFuncion(const std::string& n) {
@@ -101,9 +110,62 @@ const InfoFuncion* buscarFuncion(const std::string& n) {
     return nullptr;
 }
 
+// Mayusculas ASCII y tambien las letras acentuadas y la ñ (UTF-8, C3 A0..BE -> C3 80..9E).
 std::string mayusculas(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    for (size_t i = 0; i < s.size(); i++) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c == 0xC3 && i + 1 < s.size()) {
+            unsigned char d = static_cast<unsigned char>(s[i + 1]);
+            if (d >= 0xA0 && d <= 0xBE && d != 0xB7) s[i + 1] = static_cast<char>(d - 0x20);
+            i++;
+        } else s[i] = static_cast<char>(std::toupper(c));
+    }
     return s;
+}
+
+// Fecha civil <-> serial de hoja de calculo (dias desde 30/12/1899), sin time_t
+// (funciona para cualquier año). Algoritmo de Howard Hinnant.
+double serialDeFecha(long y, long m, long d) {
+    y -= m <= 2;
+    long era = (y >= 0 ? y : y - 399) / 400;
+    long yoe = y - era * 400;
+    long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    long dias1970 = era * 146097 + doe - 719468;
+    return static_cast<double>(dias1970 + 25569);
+}
+
+void fechaDeSerial(double serial, long& y, long& m, long& d) {
+    long z = static_cast<long>(std::floor(serial)) - 25569 + 719468;
+    long era = (z >= 0 ? z : z - 146096) / 146097;
+    long doe = z - era * 146097;
+    long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    long mp = (5 * doy + 2) / 153;
+    d = doy - (153 * mp + 2) / 5 + 1;
+    m = mp + (mp < 10 ? 3 : -9);
+    y = yoe + era * 400 + (m <= 2);
+}
+
+// Subcadena por caracteres (no bytes) de un texto UTF-8.
+std::string subUtf8(const std::string& s, long desde, long cuantos) {
+    std::string r;
+    long i = 0;
+    for (size_t k = 0; k < s.size();) {
+        size_t largo = 1;
+        unsigned char c = static_cast<unsigned char>(s[k]);
+        if (c >= 0xF0) largo = 4; else if (c >= 0xE0) largo = 3; else if (c >= 0xC0) largo = 2;
+        if (i >= desde && i < desde + cuantos) r += s.substr(k, largo);
+        k += largo;
+        i++;
+    }
+    return r;
+}
+
+long largoUtf8(const std::string& s) {
+    long n = 0;
+    for (unsigned char c : s) if ((c & 0xC0) != 0x80) n++;
+    return n;
 }
 
 }  // namespace
@@ -327,7 +389,7 @@ private:
     std::string palabra() {
         size_t ini = pos_;
         while (!fin() && (std::isalnum(static_cast<unsigned char>(actual())) || actual() == '$' ||
-                          actual() == '_' || actual() == '.')) pos_++;
+                          actual() == '_' || actual() == '.' || static_cast<unsigned char>(actual()) >= 0x80)) pos_++;
         return s_.substr(ini, pos_ - ini);
     }
 
@@ -686,6 +748,107 @@ private:
             }
             case F_PI: return Valor::numero(M_PI);
             case F_HOY: return Valor::numero(hoy());
+            case F_AHORA: {
+                time_t t = time(nullptr);
+                tm lt;
+                localtime_r(&t, &lt);
+                return Valor::numero(serialDeFecha(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday) +
+                                     (lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec) / 86400.0);
+            }
+            case F_FECHA: {
+                double a, m, d; Valor e;
+                if (!comoNumero(arg(0), a, e) || !comoNumero(arg(1), m, e) || !comoNumero(arg(2), d, e)) return e;
+                // los meses y dias de mas se pasan al siguiente, como en las hojas conocidas
+                long ai = static_cast<long>(a), mi = static_cast<long>(m) - 1;
+                if (ai < 100) ai += 1900;
+                ai += mi >= 0 ? mi / 12 : (mi - 11) / 12;
+                mi = ((mi % 12) + 12) % 12;
+                double r = serialDeFecha(ai, mi + 1, 1) + std::floor(d) - 1;
+                if (r < 0) return Valor::error("#NUM!");
+                return Valor::numero(r);
+            }
+            case F_DIA: case F_MES: case F_ANO: {
+                double x; Valor e;
+                if (!comoNumero(arg(0), x, e)) return e;
+                if (x < 0) return Valor::error("#NUM!");
+                long y, m, d;
+                fechaDeSerial(x, y, m, d);
+                return Valor::numero(static_cast<double>(info->id == F_DIA ? d : info->id == F_MES ? m : y));
+            }
+            case F_SIERROR: {
+                Valor v = arg(0);
+                return v.esError() ? arg(1) : v;
+            }
+            case F_IZQUIERDA: case F_DERECHA: case F_EXTRAE: {
+                Valor v = arg(0);
+                if (v.esError()) return v;
+                std::string t = comoTexto(v);
+                double n = 1, ini = 1; Valor e;
+                if (info->id == F_EXTRAE) {
+                    if (!comoNumero(arg(1), ini, e) || !comoNumero(arg(2), n, e)) return e;
+                    if (ini < 1) return Valor::error("#VALOR!");
+                } else if (na > 1 && !comoNumero(arg(1), n, e)) return e;
+                if (n < 0) return Valor::error("#VALOR!");
+                long largo = largoUtf8(t), cuantos = static_cast<long>(n);
+                if (info->id == F_IZQUIERDA) return Valor::texto(subUtf8(t, 0, cuantos));
+                if (info->id == F_DERECHA) return Valor::texto(subUtf8(t, std::max(0L, largo - cuantos), cuantos));
+                return Valor::texto(subUtf8(t, static_cast<long>(ini) - 1, cuantos));
+            }
+            case F_ESPACIOS: {
+                Valor v = arg(0);
+                if (v.esError()) return v;
+                std::string t = comoTexto(v), r;
+                for (char c : t) {
+                    if (c == ' ' && (r.empty() || r.back() == ' ')) continue;
+                    r += c;
+                }
+                while (!r.empty() && r.back() == ' ') r.pop_back();
+                return Valor::texto(r);
+            }
+            case F_REDMAS: case F_REDMENOS: {
+                double x, d = 0; Valor e;
+                if (!comoNumero(arg(0), x, e)) return e;
+                if (na > 1 && !comoNumero(arg(1), d, e)) return e;
+                double m = std::pow(10.0, std::floor(d));
+                double a = std::fabs(x) * m;
+                a = info->id == F_REDMAS ? std::ceil(a - 1e-9) : std::floor(a + 1e-9);   // lejos o cerca del cero
+                double r = std::copysign(a / m, x);
+                return std::isfinite(r) ? Valor::numero(r) : Valor::error("#NUM!");
+            }
+            case F_BUSCARV: {
+                Valor buscado = arg(0);
+                if (buscado.esError()) return buscado;
+                const Formula::Nodo& rango = f_.nodos_[n.args[1]];
+                if (rango.op != Formula::Nodo::RANGO) return Valor::error("#VALOR!");
+                int h, f1, c1, h2, f2, c2;
+                if (!resolver(rango.a, h, f1, c1) || !resolver(rango.b, h2, f2, c2)) return Valor::error("#REF!");
+                int fa = std::min(f1, f2), ca = std::min(c1, c2), fb = std::max(f1, f2), cb = std::max(c1, c2);
+                double col; Valor e;
+                if (!comoNumero(arg(2), col, e)) return e;
+                if (col < 1) return Valor::error("#VALOR!");
+                if (ca + static_cast<int>(col) - 1 > cb) return Valor::error("#REF!");
+                bool aproximado = true;
+                if (na > 3) {
+                    double o;
+                    if (!comoNumero(arg(3), o, e)) return e;
+                    aproximado = o != 0;
+                }
+                int encontrada = -1;
+                for (int f = fa; f <= fb; f++) {
+                    Valor v = ctx_.valorCelda(h, f, ca);
+                    if (v.tipo == Valor::VACIO) continue;
+                    bool mismoTipo = (v.tipo == Valor::TEXTO) == (buscado.tipo == Valor::TEXTO);
+                    int r = comparar(v, buscado);
+                    if (!aproximado) { if (mismoTipo && r == 0) { encontrada = f; break; } }
+                    else if (mismoTipo) {
+                        if (r <= 0) encontrada = f;   // la ultima que no se pasa (datos ordenados)
+                        else break;
+                    }
+                }
+                if (encontrada < 0) return Valor::error("#N/A");
+                Valor r = ctx_.valorCelda(h, encontrada, ca + static_cast<int>(col) - 1);
+                return r.tipo == Valor::VACIO ? Valor::numero(0) : r;
+            }
             case F_CONCATENAR: {
                 std::string r;
                 for (int k = 0; k < na && !hayError; k++)
@@ -777,7 +940,8 @@ bool Formula::todoConocido() const {
 
 bool Formula::esFecha() const {
     return valida() && raiz_ >= 0 && nodos_[raiz_].op == Nodo::FUNC &&
-           (nodos_[raiz_].txt == "HOY" || nodos_[raiz_].txt == "TODAY");
+           (nodos_[raiz_].txt == "HOY" || nodos_[raiz_].txt == "TODAY" || nodos_[raiz_].txt == "FECHA" ||
+            nodos_[raiz_].txt == "DATE" || nodos_[raiz_].txt == "AHORA" || nodos_[raiz_].txt == "NOW");
 }
 
 // ---- Impresor (nodos -> texto) ------------------------------------------------------
@@ -849,6 +1013,48 @@ private:
     bool of_;
     int df_, dc_;
 
+public:
+    // insertar/eliminar filas o columnas (ver Formula::conEstructura)
+    struct Estructura { bool activa = false, filas = true; int desde = 0, n = 0; std::string hoja; bool sinHojaEsEsa = false; };
+    Estructura est;
+
+private:
+    bool aplica(const Ref& r) const {
+        if (r.hoja.empty()) return est.sinHojaEsEsa;
+        return mayusculas(r.hoja) == mayusculas(est.hoja);
+    }
+
+    // Ajusta un tramo [a, b] de filas (o columnas). false si desaparece entero.
+    bool ajustar(int& a, int& b) const {
+        int p = est.desde, n = est.n;
+        int limite = est.filas ? Formula::MAX_FILAS : Formula::MAX_COLUMNAS;
+        if (n > 0) {
+            if (a >= p) a += n;
+            if (b >= p) b += n;
+            if (a >= limite) return false;
+            b = std::min(b, limite - 1);
+            return true;
+        }
+        int q = p - n;   // se eliminan [p, q)
+        int na = a < p ? a : (a >= q ? a + n : p);
+        int nb = b < p ? b : (b >= q ? b + n : p - 1);
+        if (na > nb) return false;
+        a = na;
+        b = nb;
+        return true;
+    }
+
+    bool estructurar(Ref& a, Ref& b, bool rango) const {
+        if (!aplica(a)) return true;
+        int& x1 = est.filas ? a.fila : a.col;
+        int& x2 = est.filas ? b.fila : b.col;
+        if (!rango) { int y = x1; if (!ajustar(x1, y)) return false; return true; }
+        int lo = std::min(x1, x2), hi = std::max(x1, x2);
+        if (!ajustar(lo, hi)) return false;
+        x1 = lo; x2 = hi;
+        return true;
+    }
+
     // Desplaza una referencia; false si queda fuera de la hoja.
     bool mover(const Ref& r, Ref& out) const {
         out = r;
@@ -873,6 +1079,11 @@ private:
     std::string ref(const Ref& a0, const Ref* b0) {
         Ref a, b;
         if (!mover(a0, a) || (b0 && !mover(*b0, b))) return "#REF!";
+        if (est.activa) {
+            Ref bb = b0 ? b : a;
+            if (!estructurar(a, bb, b0 != nullptr)) return "#REF!";
+            if (b0) b = bb;
+        }
         if (of_) {
             std::string hoja = a.hoja.empty() ? "" : "$" + nombreHoja(a.hoja);
             std::string s = "[" + hoja + "." + celda(a);
@@ -889,6 +1100,19 @@ private:
 std::string Formula::texto(const Regional& reg) const {
     if (!valida()) return "";
     return Impresor(*this, reg, false).nodo(raiz_);
+}
+
+std::string Formula::conEstructura(bool filas, int desde, int n, const std::string& hoja, bool sinHojaEsEsa,
+                                   const Regional& reg) const {
+    if (!valida()) return "";
+    Impresor imp(*this, reg, false);
+    imp.est.activa = true;
+    imp.est.filas = filas;
+    imp.est.desde = desde;
+    imp.est.n = n;
+    imp.est.hoja = hoja;
+    imp.est.sinHojaEsEsa = sinHojaEsEsa;
+    return imp.nodo(raiz_);
 }
 
 std::string Formula::desplazada(int df, int dc, const Regional& reg) const {
