@@ -54,7 +54,7 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
   tamaño, negrita, centrado y viñetas; grupos; imágenes PNG/JPEG (reducidas).
   Tablas, gráficos y formas se omiten con un aviso.
 - [x] 12. Guardar las fotos reducidas en JPEG con libjpeg (hoy en PNG, que pesa de 3 a 5 veces más).
-- [ ] 13. Probar en la ASUS el pegado de calc a texto (con `xclip`).
+- [x] 13. Probar en la ASUS el pegado de calc a texto (con `xclip`). Probado: copiar un rango en calc deja TSV con los valores calculados en el portapapeles, y texto lo pega con las columnas alineadas (celdas vacías, comillas y acentos incluidos).
 
 ## Prioridad baja
 
