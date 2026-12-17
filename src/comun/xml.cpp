@@ -2,6 +2,7 @@
 #include "xml.h"
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 namespace xml {
 

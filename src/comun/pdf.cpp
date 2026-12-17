@@ -1,5 +1,6 @@
 #include "pdf.h"
 #include <zlib.h>
+#include <utility>
 #include <cmath>
 #include <cstdio>
 #include "archivo.h"

@@ -14,6 +14,7 @@
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
 #include "archivo.h"
+#include <cstdlib>
 
 namespace grafico {
 

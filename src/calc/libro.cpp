@@ -9,6 +9,8 @@
 #include <ctime>
 #include <deque>
 #include <unordered_set>
+#include <utility>
+#include <functional>
 
 namespace {
 

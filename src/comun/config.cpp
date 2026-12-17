@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include "archivo.h"
+#include <cstdio>
 
 Config& Config::global() {
     static Config c(archivo::dirConfig() + "/config.ini");

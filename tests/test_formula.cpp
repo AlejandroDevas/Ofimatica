@@ -4,6 +4,8 @@
 #include "../src/calc/libro.h"
 #include "../src/calc/grafico_datos.h"
 #include "../src/calc/busqueda.h"
+#include <cstdio>
+#include <algorithm>
 
 static double num(Libro& l, int f, int c, int h = 0) { return l.valor(h, f, c).num; }
 static std::string ver(Libro& l, int f, int c, int h = 0) { return l.mostrar(h, f, c); }

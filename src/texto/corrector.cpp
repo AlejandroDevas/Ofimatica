@@ -4,6 +4,7 @@
 #include <vector>
 #include "archivo.h"
 #include "plataforma.h"
+#include <functional>
 
 namespace corrector {
 

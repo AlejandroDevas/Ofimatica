@@ -1,6 +1,7 @@
 #include "plataforma.h"
 #include <cctype>
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <sys/stat.h>
 #include <cstring>

@@ -8,6 +8,8 @@
 #include "formatos_calc.h"
 #include "plataforma.h"
 #include "odf.h"
+#include <algorithm>
+#include <utility>
 
 namespace formatos {
 

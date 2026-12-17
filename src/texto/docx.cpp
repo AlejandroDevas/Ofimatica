@@ -5,6 +5,7 @@
 #include "formatos_texto.h"
 #include "xml.h"
 #include "zip.h"
+#include <cctype>
 
 namespace formatos {
 

@@ -3,6 +3,7 @@
 #include <zlib.h>
 #include <ctime>
 #include "archivo.h"
+#include <utility>
 
 namespace zip {
 

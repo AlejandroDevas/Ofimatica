@@ -4,6 +4,7 @@
 #include <FL/Fl_Printer.H>
 #include "superficie_pdf.h"
 #include <FL/fl_draw.H>
+#include <utility>
 
 namespace impresion_calc {
 

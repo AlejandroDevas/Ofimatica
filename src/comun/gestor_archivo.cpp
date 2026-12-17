@@ -14,6 +14,8 @@
 #include <ctime>
 #include "archivo.h"
 #include "config.h"
+#include <utility>
+#include <functional>
 
 GestorArchivo::GestorArchivo(Fl_Window* ventana, const std::string& tituloBase, const std::string& idModulo,
                              std::vector<FormatoArchivo> formatos, std::function<void()> limpiar)

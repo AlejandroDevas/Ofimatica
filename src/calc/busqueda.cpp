@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cctype>
 #include <vector>
+#include <utility>
 
 namespace busqueda {
 

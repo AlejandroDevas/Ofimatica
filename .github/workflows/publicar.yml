@@ -21,7 +21,10 @@ jobs:
       - name: Dependencias
         run: |
           # Debian 11 ya no tiene soporte: sus paquetes estan en archive.debian.org
-          echo "deb http://archive.debian.org/debian bullseye main" > /etc/apt/sources.list
+          printf '%s\n' "deb http://archive.debian.org/debian bullseye main" \
+            "deb http://archive.debian.org/debian bullseye-updates main" \
+            "deb http://archive.debian.org/debian-security bullseye-security main" > /etc/apt/sources.list
+          rm -f /etc/apt/sources.list.d/*
           echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archivo
           apt-get update
           apt-get install -y --no-install-recommends build-essential curl ca-certificates bzip2 git dpkg-dev \

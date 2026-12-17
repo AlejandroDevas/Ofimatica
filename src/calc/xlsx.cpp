@@ -11,6 +11,7 @@
 #include "formatos_calc.h"
 #include "xml.h"
 #include "zip.h"
+#include <algorithm>
 
 namespace formatos {
 

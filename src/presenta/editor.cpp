@@ -21,6 +21,8 @@
 #include "archivo.h"
 #include "config.h"
 #include "formatos_presenta.h"
+#include <cstdlib>
+#include <utility>
 
 namespace {
 const int ALTO_MENU = 25;

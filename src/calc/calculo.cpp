@@ -16,6 +16,10 @@
 #include "formatos_calc.h"
 #include "grafico.h"
 #include "impresion_calc.h"
+#include <cstdlib>
+#include <algorithm>
+#include <utility>
+#include <functional>
 
 namespace {
 const int ALTO_BARRA = 25;

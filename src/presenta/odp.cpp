@@ -5,6 +5,9 @@
 #include <map>
 #include "formatos_presenta.h"
 #include "odf.h"
+#include <cstdio>
+#include <cctype>
+#include <utility>
 
 namespace formatos {
 
