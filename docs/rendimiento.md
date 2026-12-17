@@ -145,3 +145,22 @@ vieja que se quiera soportar, porque glibc solo es compatible hacia adelante.
 - Se arregló una búsqueda cuadrática en las entidades XML (`&` sin `;`):
   2 millones de `&` ahora se leen en milisegundos.
 - En la ASUS, un ODS truncado y un archivo de 300 MB se rechazan con su mensaje.
+
+## Arranque medido hasta el primer dibujo (2026-12-16)
+
+La medición anterior tomaba el tiempo antes de que el servidor X mostrara la
+ventana, así que el primer dibujo (y la carga de la primera fuente) quedaba
+fuera. Ahora `medirArranqueSiSePide()` espera el `expose` (`wait_for_expose`).
+
+| Programa | Antes (sin dibujo) | Ahora (dibujada) |
+|---|---|---|
+| mi_ofimatica | 166 ms | 274–279 ms |
+| calc | 186 ms | 273–285 ms |
+| presenta | 92 ms | 265–269 ms |
+| texto | 93 ms | 284–293 ms |
+
+Desglose en la ASUS, para calc: ~70 ms hasta `main` (cargar bibliotecas),
+~33 ms de `estilo_visual::aplicar` (abre la pantalla), ~15 ms de la tabla y
+~70 ms del primer `fl_font` (inicializar Xft y fontconfig, con pango). El resto
+es el primer dibujo. Con `make estatico` el arranque baja a ~250 ms y la memoria
+en 2,5 MB. Todo sigue muy por debajo del presupuesto de 1 s.

@@ -20,4 +20,7 @@
 // Llamar justo despues de mostrar la ventana principal.
 void medirArranqueSiSePide();
 
+// Milisegundos desde que el sistema lanzo el proceso (para medir partes del arranque).
+double msDesdeInicio();
+
 #endif

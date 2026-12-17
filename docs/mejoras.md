@@ -35,7 +35,11 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
 - [x] 7. Hoja: al renombrar una hoja, reescribir las fórmulas desde su árbol
   compilado, en lugar de reemplazar texto.
 - [ ] 8. Hoja: bordes, colores, combinar celdas y fijar la primera fila (también en ODS y XLSX).
-- [ ] 9. Hoja: arranque más rápido (hoy 186 ms, por preparar las 65 536 filas).
+- [x] 9. Arranque: se investigó. Los 65 536 filas cuestan 15 ms; el resto es
+  cargar bibliotecas (~70 ms) y la primera fuente de Xft/fontconfig (~70 ms),
+  igual en los cuatro programas. La medición anterior no esperaba al primer
+  dibujo: el arranque real es de unos 280 ms (250 ms con `make estatico`).
+  Bajarlo más exige recompilar FLTK sin pango/cairo (pendiente de decidir).
 - [ ] 10. Presentaciones: colores y fondo por diapositiva, temas, notas del
   orador, reordenar miniaturas arrastrando, varios estilos en un mismo cuadro.
 - [ ] 11. Presentaciones: importar PPTX (solo lectura).

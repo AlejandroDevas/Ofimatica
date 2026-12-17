@@ -11,8 +11,6 @@
 #include <ctime>
 #include <unistd.h>
 
-namespace {
-
 // Milisegundos desde que arranco el proceso (campo 22 de /proc/self/stat).
 double msDesdeInicio() {
     FILE* f = std::fopen("/proc/self/stat", "r");
@@ -36,6 +34,8 @@ double msDesdeInicio() {
     double ahoraMs = ahora.tv_sec * 1000.0 + ahora.tv_nsec / 1e6;
     return ahoraMs - inicio * 1000.0 / sysconf(_SC_CLK_TCK);
 }
+
+namespace {
 
 long rssMaximaKb() {
     FILE* f = std::fopen("/proc/self/status", "r");
@@ -206,8 +206,13 @@ void medirArranqueSiSePide() {
         Fl::add_timeout(e ? std::atof(e) : 1.5, pasoGuion);
     }
     if (!std::getenv("MI_OFIMATICA_MEDIR")) return;
-    Fl::flush();                           // que la ventana realmente se dibuje
-    while (Fl::wait(0) > 0) {}             // procesar los eventos pendientes (mapeo, expose)
+    // Hasta que la ventana este de verdad en pantalla y dibujada: sin esperar el
+    // "expose", el dibujo (y la carga de fuentes, ~70 ms en la ASUS) quedaba
+    // fuera de la medicion y los numeros salian mas bajos de lo real.
+    if (Fl_Window* w = Fl::first_window()) w->wait_for_expose();
+    Fl::flush();
+    while (Fl::wait(0) > 0) {}
+    Fl::flush();
     arranqueMs = msDesdeInicio();
     Fl::add_timeout(1.5, terminar);        // dejar que se asiente antes de leer la memoria
 }
