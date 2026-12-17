@@ -1,0 +1,37 @@
+#ifndef ZIP_H
+#define ZIP_H
+
+#include <string>
+#include <vector>
+
+// Contenedor ZIP minimo (lo justo para ODF y OOXML): sin cifrado, sin ZIP64.
+// La compresion la hace zlib, que ya esta en cualquier Linux.
+namespace zip {
+
+struct Entrada {
+    std::string nombre;     // "content.xml", "Pictures/img1.png"
+    std::string datos;
+    bool comprimir = true;  // ODF exige que "mimetype" vaya sin comprimir y primero
+};
+
+// Arma el ZIP completo en memoria.
+std::string crear(const std::vector<Entrada>& entradas);
+
+class Lector {
+public:
+    bool abrir(const std::string& ruta, std::string& error);
+    bool abrirDatos(std::string datos, std::string& error);   // ZIP ya en memoria
+
+    bool existe(const std::string& nombre) const;
+    bool leer(const std::string& nombre, std::string& out) const;
+    std::vector<std::string> nombres() const;
+
+private:
+    struct Info { std::string nombre; unsigned metodo; size_t comprimido, original, desplazamiento; unsigned crc; };
+    std::string datos_;
+    std::vector<Info> entradas_;
+};
+
+}  // namespace zip
+
+#endif

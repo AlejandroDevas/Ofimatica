@@ -49,10 +49,123 @@ long rssMaximaKb() {
 
 double arranqueMs = 0;
 
+Fl_Window* ventanaPrincipal() {
+    Fl_Window* w = Fl::first_window();
+    while (w && w->modal()) w = Fl::next_window(w);
+    return w;
+}
+
+void procesar() {
+    Fl::flush();
+    for (int i = 0; i < 20 && Fl::wait(0.01) > 0; i++) {}
+}
+
+void tecla(int keysym, int estado, const std::string& texto) {
+    static char buf[16];
+    std::snprintf(buf, sizeof buf, "%s", texto.c_str());
+    Fl::e_keysym = keysym;
+    Fl::e_original_keysym = keysym;
+    Fl::e_state = estado;
+    Fl::e_text = buf;
+    Fl::e_length = static_cast<int>(std::strlen(buf));
+    Fl_Window* destino = Fl::modal() ? Fl::modal() : (Fl::focus() ? Fl::focus()->window() : ventanaPrincipal());
+    if (destino) Fl::handle(FL_KEYDOWN, destino);
+    Fl::e_state = 0;
+    procesar();
+}
+
+void raton(int evento, int x, int y, int clics) {
+    Fl_Window* w = Fl::modal() ? Fl::modal() : ventanaPrincipal();
+    if (!w) return;
+    Fl::e_x = x; Fl::e_y = y;
+    Fl::e_x_root = w->x() + x; Fl::e_y_root = w->y() + y;
+    Fl::e_keysym = FL_Button + 1;
+    Fl::e_state = (evento == FL_RELEASE) ? 0 : FL_BUTTON1;
+    Fl::e_clicks = clics;
+    Fl::e_is_click = 1;
+    Fl::handle(evento, w);
+}
+
+void clic(int x, int y, int clics) {
+    raton(FL_MOVE, x, y, 0);
+    raton(FL_PUSH, x, y, clics);
+    raton(FL_RELEASE, x, y, clics);
+    procesar();
+}
+
+int teclaPorNombre(const std::string& n) {
+    struct { const char* nombre; int keysym; } tabla[] = {
+        {"Return", FL_Enter}, {"Tab", FL_Tab}, {"BackSpace", FL_BackSpace}, {"Delete", FL_Delete},
+        {"Escape", FL_Escape}, {"Left", FL_Left}, {"Right", FL_Right}, {"Up", FL_Up}, {"Down", FL_Down},
+        {"Home", FL_Home}, {"End", FL_End}, {"PageUp", FL_Page_Up}, {"PageDown", FL_Page_Down},
+        {"F2", FL_F + 2}, {"F3", FL_F + 3}, {"F5", FL_F + 5}, {"space", ' '},
+    };
+    for (auto& t : tabla) if (n == t.nombre) return t.keysym;
+    if (n.size() == 1) return static_cast<unsigned char>(n[0]);
+    return 0;
+}
+
+// El guion avanza de a una orden por temporizador: asi sigue funcionando aunque
+// una orden abra un dialogo modal con su propio ciclo de eventos.
+std::string guion;
+size_t posGuion = 0;
+
+void ejecutarOrden(std::string orden) {
+    int x, y, x2, y2;
+    if (std::sscanf(orden.c_str(), "clic:%d,%d", &x, &y) == 2) { clic(x, y, 0); return; }
+    if (std::sscanf(orden.c_str(), "dobleclic:%d,%d", &x, &y) == 2) { clic(x, y, 0); clic(x, y, 1); return; }
+    if (std::sscanf(orden.c_str(), "arrastre:%d,%d,%d,%d", &x, &y, &x2, &y2) == 4) {
+        raton(FL_MOVE, x, y, 0);
+        raton(FL_PUSH, x, y, 0);
+        for (int k = 1; k <= 5; k++) raton(FL_DRAG, x + (x2 - x) * k / 5, y + (y2 - y) * k / 5, 0);
+        raton(FL_RELEASE, x2, y2, 0);
+        procesar();
+        return;
+    }
+    if (orden == "pausa") { procesar(); return; }
+    int estado = 0;
+    for (;;) {
+        if (orden.compare(0, 5, "ctrl+") == 0) { estado |= FL_CTRL; orden = orden.substr(5); }
+        else if (orden.compare(0, 6, "shift+") == 0) { estado |= FL_SHIFT; orden = orden.substr(6); }
+        else if (orden.compare(0, 4, "alt+") == 0) { estado |= FL_ALT; orden = orden.substr(4); }
+        else break;
+    }
+    int k = teclaPorNombre(orden);
+    std::string texto;
+    if (k == FL_Enter) texto = "\r";
+    else if (k == FL_Tab) texto = "\t";
+    else if (k == FL_BackSpace) texto = "\b";
+    else if (k < 128 && !(estado & (FL_CTRL | FL_ALT))) texto = std::string(1, static_cast<char>(k));
+    else if (k < 128 && (estado & FL_CTRL)) texto = std::string(1, static_cast<char>(k & 0x1f));
+    if (k) tecla(k, estado, texto);
+}
+
+void capturar(void*);
+
+void pasoGuion(void*) {
+    if (posGuion >= guion.size()) { Fl::add_timeout(0.8, capturar); return; }
+    // el siguiente paso se programa antes: la orden puede abrir un dialogo modal
+    // que no vuelve hasta cerrarse, y el guion tiene que poder seguir tecleando en el
+    Fl::add_timeout(0.03, pasoGuion);
+    const std::string& g = guion;
+    size_t i = posGuion;
+    if (g[i] != '{') {
+        size_t largo = 1;   // un caracter UTF-8 completo
+        unsigned char c = static_cast<unsigned char>(g[i]);
+        if (c >= 0xF0) largo = 4; else if (c >= 0xE0) largo = 3; else if (c >= 0xC0) largo = 2;
+        posGuion += largo;
+        tecla(largo == 1 ? c : 0xffff, 0, g.substr(i, largo));
+    } else {
+        size_t fin = g.find('}', i);
+        if (fin == std::string::npos) fin = g.size();
+        posGuion = fin + 1;
+        ejecutarOrden(g.substr(i + 1, fin - i - 1));
+    }
+}
+
 void capturar(void*) {
     const char* ruta = std::getenv("MI_OFIMATICA_CAPTURA");
-    Fl_Window* w = Fl::first_window();
-    while (w && w->modal()) w = Fl::next_window(w);   // la principal, no un dialogo
+    Fl_Window* w = ventanaPrincipal();
     if (w) {
         w->make_current();
         Fl_RGB_Image* img = fl_capture_window(w, 0, 0, w->w(), w->h());
@@ -87,7 +200,8 @@ void terminar(void*) {
 void medirArranqueSiSePide() {
     if (std::getenv("MI_OFIMATICA_CAPTURA")) {
         const char* e = std::getenv("MI_OFIMATICA_ESPERA");
-        Fl::add_timeout(e ? std::atof(e) : 1.5, capturar);
+        if (const char* g = std::getenv("MI_OFIMATICA_TECLAS")) guion = g;
+        Fl::add_timeout(e ? std::atof(e) : 1.5, pasoGuion);
     }
     if (!std::getenv("MI_OFIMATICA_MEDIR")) return;
     Fl::flush();                           // que la ventana realmente se dibuje

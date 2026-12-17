@@ -29,3 +29,21 @@ más es de unos pocos MB.
 - `-Os` contra `-O2` no importa por ahora: nuestro código es < 100 KB; lo que pesa son
   las bibliotecas del sistema. Se queda `-O2`.
 - No hace falta recompilar FLTK sin pango: la memoria ya está dentro de la meta.
+
+## Fase 1 (2026-12-16): texto con formato
+
+| Operación en la ASUS | Tiempo |
+|---|---|
+| Abrir un Markdown de 127 KB (300 párrafos) al arrancar | 0.5–0.7 s en caliente (1.4 s la primera vez, en frío) |
+| Exportar ese documento a PDF (36 páginas, `--pdf`) | 4.7 s → **1.26 s** |
+| Exportar un documento de una página a PDF | 0.27 s |
+| RSS con el documento de 127 KB abierto | 21.5 MB |
+
+Optimizaciones del PDF: medir texto con pango cuesta ~0.2 ms por llamada en el C-60.
+Se guarda el ancho de cada palabra (las palabras se repiten mucho) y se juntan las
+palabras seguidas con el mismo formato para dibujar una vez por línea en vez de
+una vez por palabra.
+
+Limitación conocida: `Fl_Text_Display` usa un único alto de línea para todo el
+texto, así que en pantalla los títulos son apenas más grandes (+6/+3/+1 pt) y se
+distinguen por color y negrita; en el PDF y en el ODT tienen su tamaño real.

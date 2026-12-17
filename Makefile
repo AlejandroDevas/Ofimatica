@@ -14,7 +14,7 @@ OPT      ?= -O2
 FLTK_CXX := $(filter -I% -D%,$(shell fltk-config --use-images --cxxflags))
 CXXFLAGS  = -std=c++17 -march=x86-64 -mtune=generic $(OPT) -Wall -Wextra -MMD -MP -Isrc/comun $(FLTK_CXX)
 LDFLAGS  ?= -s -Wl,--as-needed
-LIBS      = $(shell fltk-config --use-images --ldflags) -lz
+LIBS      = $(shell fltk-config --use-images --ldflags) -lz -ldl
 
 # Codigo compartido por todos los modulos (biblioteca estatica: cada programa
 # solo enlaza los objetos que usa).
@@ -32,7 +32,7 @@ OBJ_CALC  = $(CALC:.cpp=.o)
 # (codigo sin FLTK), por eso la lista de objetos de cada modulo es explicita.
 PRUEBAS     = $(wildcard tests/*.cpp)
 OBJ_PRUEBAS = $(PRUEBAS:.cpp=.o)
-MODELOS     = src/calc/hoja.o
+MODELOS     = src/calc/hoja.o src/texto/doc_texto.o src/texto/odt.o src/texto/markdown.o src/texto/docx.o
 
 OBJETOS   = $(OBJ_COMUN) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRUEBAS)
 DEPS      = $(OBJETOS:.o=.d)

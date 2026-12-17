@@ -88,7 +88,8 @@ Calculo::~Calculo() {
 }
 
 void Calculo::mostrar(int argc, char** argv) {
-    window_->show(argc, argv);
+    (void)argc; (void)argv;   // los argumentos son archivos, no opciones de FLTK
+    window_->show();
     tabla_->take_focus();
 }
 

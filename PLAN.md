@@ -104,9 +104,9 @@ Primero un texto plano sólido:
 - [x] Archivos recientes y configuración en `~/.config/mi_ofimatica/config.ini`.
 
 Después, texto con formato:
-- [ ] Estilos por carácter (negrita, cursiva, subrayado) y por párrafo (Título 1–3, normal, lista) usando el *style buffer*.
-- [ ] Guardar y abrir **ODT** (subconjunto) y Markdown.
-- [ ] Imprimir y exportar a PDF.
+- [x] Estilos por carácter (negrita, cursiva, subrayado) y por párrafo (Título 1–3, normal, lista) usando el *style buffer*.
+- [x] Guardar y abrir **ODT** (subconjunto) y Markdown.
+- [x] Imprimir y exportar a PDF.
 
 ### Fase 2: Hoja de cálculo seria (4–6 semanas)
 Rendimiento:
@@ -139,9 +139,9 @@ Funciones:
 - [ ] Manual corto de usuario.
 
 ### Fase 5: Extras opcionales (según demanda)
-- Importar DOCX y XLSX.
+- [x] Importar DOCX (hecho en la Fase 1b). Importar XLSX: pendiente.
 - Gráficos simples (barras, líneas, pastel) en la hoja de cálculo.
-- Corrector ortográfico con Hunspell, opcional porque los diccionarios ocupan 5–20 MB.
+- [x] Corrector ortográfico con Hunspell, opcional porque los diccionarios ocupan 5–20 MB (hecho en la Fase 1b).
 - Insertar una tabla de la hoja de cálculo en el texto.
 
 ## 6. Reglas de rendimiento para todo el código

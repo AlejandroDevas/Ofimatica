@@ -2,13 +2,15 @@
 # Abre un programa en la laptop de pruebas, guarda una captura de su ventana y la trae.
 #   scripts/capturar.sh texto [archivo-en-la-laptop] [salida.png]
 # Las capturas quedan en capturas/ (ignorada por git).
+# TECLAS="hola{Return}{ctrl+b}" simula al usuario antes de capturar (ver medicion.h).
+# Las capturas de dialogos abiertos se traen como <salida>.dialogoN.png.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 EQUIPO=${EQUIPO:-asus-c60}
 DESTINO=${DESTINO:-Proyectos/Ofimatica}
 prog=$1; arch=${2:-}; salida=${3:-capturas/$prog.png}
 mkdir -p "$(dirname "$salida")"
-ssh "$EQUIPO" "cd '$DESTINO' && rm -f /tmp/captura.png* && DISPLAY=:0 XAUTHORITY=\$(ls -t /tmp/xauth_* 2>/dev/null | head -1) \
+ssh "$EQUIPO" "cd '$DESTINO' && rm -f /tmp/captura.png* && MI_OFIMATICA_TECLAS='${TECLAS:-}' DISPLAY=:0 XAUTHORITY=\$(ls -t /tmp/xauth_* 2>/dev/null | head -1) \
     MI_OFIMATICA_CAPTURA=/tmp/captura.png MI_OFIMATICA_ESPERA=${ESPERA:-2} timeout 30 ./mi_ofimatica_$prog $arch >/dev/null 2>&1 || true"
 scp -q "$EQUIPO:/tmp/captura.png" "$salida"
 for d in $(ssh "$EQUIPO" "ls /tmp/captura.png.dialogo*.png 2>/dev/null" || true); do scp -q "$EQUIPO:$d" "${salida%.png}.$(basename "$d" | sed 's/captura.png.//')"; done
