@@ -2,6 +2,8 @@
 #include "../src/calc/formatos_calc.h"
 #include "archivo.h"
 #include "zip.h"
+#include "odf.h"
+#include "../src/calc/libro.h"
 
 PRUEBA("ods: ida y vuelta con hojas, formulas y formatos") {
     Libro l;
@@ -315,5 +317,30 @@ PRUEBA("primera fila fija: ODS ida y vuelta, settings de LibreOffice y XLSX") {
     CHECK(formatos::abrirXlsx(ruta, x, error, aviso));
     CHECK(x.filaFija(0));
     CHECK(!x.filaFija(1));
+    archivo::borrar(ruta);
+}
+
+PRUEBA("odf: alEmpaquetar recibe las partes y no escribe (autoguardado en otro hilo)") {
+    Libro lb;
+    lb.poner(0, 0, 0, "hola");
+    lb.poner(0, 1, 0, "=LARGO(A1)");
+    std::string ruta = temporal("mi_ofimatica_empaquetar.ods"), err;
+    archivo::borrar(ruta);
+    std::vector<zip::Entrada> partes;
+    std::string rutaVista;
+    odf::alEmpaquetar = [&](const std::string& r, std::vector<zip::Entrada> p) { rutaVista = r; partes = std::move(p); };
+    bool ok = formatos::guardarOds(lb, ruta, err);
+    odf::alEmpaquetar = nullptr;
+    CHECK(ok);
+    CHECK(!archivo::existe(ruta));   // no se escribio nada
+    CHECK_EQ(rutaVista, ruta);
+    CHECK(partes.size() >= 4);
+    CHECK_EQ(partes[0].nombre, std::string("mimetype"));
+    // lo que hace el hilo: comprimir y escribir; el archivo abre igual
+    CHECK(archivo::escribir(ruta, zip::crear(partes, 1)));
+    Libro otro;
+    std::string aviso;
+    CHECK(formatos::abrirOds(ruta, otro, err, aviso));
+    CHECK_EQ(otro.mostrar(0, 1, 0), std::string("4"));
     archivo::borrar(ruta);
 }

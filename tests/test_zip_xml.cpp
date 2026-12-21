@@ -81,3 +81,17 @@ PRUEBA("xml: errores") {
     CHECK(!xml::analizar("<a>", raiz, err));
     CHECK(!xml::analizar("solo texto", raiz, err));
 }
+
+PRUEBA("zip: compresion rapida (la del autoguardado) se lee igual") {
+    std::string grande;
+    for (int i = 0; i < 2000; i++) grande += "<celda valor=\"" + std::to_string(i * 3) + "\"/>";
+    std::string normal = zip::crear({{"content.xml", grande, true}});
+    std::string rapida = zip::crear({{"content.xml", grande, true}}, 1);
+    CHECK(rapida.size() < grande.size());   // comprime, aunque un poco menos
+    zip::Lector l;
+    std::string err, out;
+    CHECK(l.abrirDatos(rapida, err));
+    CHECK(l.leer("content.xml", out));
+    CHECK_EQ(out, grande);
+    CHECK(normal.size() <= rapida.size());
+}

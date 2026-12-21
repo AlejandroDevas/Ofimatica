@@ -6,7 +6,8 @@
 #include "doc_texto.h"
 
 // Imprime el documento o lo exporta a PDF, con paginado propio: titulos con su
-// tamano real, listas con sangria, negrita/cursiva/subrayado y numero de pagina.
+// tamano real, listas con sangria (viñetas y numeradas), negrita/cursiva/subrayado
+// y numero de pagina al pie si doc.numerosPagina.
 // familia: FL_HELVETICA, FL_TIMES o FL_COURIER.
 namespace impresion {
 

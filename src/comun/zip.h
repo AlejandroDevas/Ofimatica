@@ -14,8 +14,9 @@ struct Entrada {
     bool comprimir = true;  // ODF exige que "mimetype" vaya sin comprimir y primero
 };
 
-// Arma el ZIP completo en memoria.
-std::string crear(const std::vector<Entrada>& entradas);
+// Arma el ZIP completo en memoria. nivel: el de zlib (-1 = el normal, 1 = el mas
+// rapido, que usa el autoguardado).
+std::string crear(const std::vector<Entrada>& entradas, int nivel = -1);
 
 // Limites contra archivos dañados o hechos a proposito ("bombas ZIP"): en un
 // equipo con 2 GB, un archivo que se descomprime a gigas no debe colgarlo.

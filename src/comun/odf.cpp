@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <cstring>
 #include "archivo.h"
+#include <utility>
 
 namespace odf {
 
@@ -36,6 +37,8 @@ static std::string tipoMedio(const std::string& ruta) {
     if (e == "xml") return "text/xml";
     return "application/octet-stream";
 }
+
+std::function<void(const std::string&, std::vector<zip::Entrada>)> alEmpaquetar;
 
 bool guardar(const std::string& ruta, const char* mime, const std::string& content,
              const std::string& styles, const std::vector<zip::Entrada>& extras, std::string& error) {
@@ -72,6 +75,10 @@ bool guardar(const std::string& ruta, const char* mime, const std::string& conte
     }
     partes.push_back({"META-INF/manifest.xml", man.resultado(), true});
 
+    if (alEmpaquetar) {
+        alEmpaquetar(ruta, std::move(partes));
+        return true;
+    }
     if (!archivo::escribir(ruta, zip::crear(partes))) {
         error = "No se pudo escribir (¿disco lleno o sin permiso?).";
         return false;

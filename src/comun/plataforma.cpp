@@ -15,6 +15,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <signal.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <climits>
 #endif
@@ -87,12 +88,6 @@ std::time_t desdeUtc(std::tm& t) {
 #endif
 }
 
-bool igualesSinMayusculas(const char* a, const char* b) {
-    for (; *a && *b; a++, b++)
-        if (std::tolower(static_cast<unsigned char>(*a)) != std::tolower(static_cast<unsigned char>(*b))) return false;
-    return *a == *b;
-}
-
 int pid() {
 #ifdef _WIN32
     return static_cast<int>(GetCurrentProcessId());
@@ -148,6 +143,39 @@ bool reemplazarPor(const std::string& programa, const std::vector<std::string>& 
     if (programa.find('/') != std::string::npos) execv(programa.c_str(), v.data());
     else execvp(programa.c_str(), v.data());
     return false;
+#endif
+}
+
+bool lanzar(const std::string& programa, const std::vector<std::string>& args) {
+#ifdef _WIN32
+    std::wstring linea = citar(ancho(programa));
+    for (size_t i = 1; i < args.size(); i++) linea += L" " + citar(ancho(args[i]));
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    std::memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    std::wstring exe = ancho(programa);
+    if (!CreateProcessW(exe.c_str(), &linea[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+#else
+    // Doble fork: el nieto queda a cargo de init y no deja un proceso zombi.
+    pid_t p = fork();
+    if (p < 0) return false;
+    if (p == 0) {
+        if (fork() != 0) _exit(0);
+        setsid();
+        std::vector<char*> v;
+        for (const std::string& a : args) v.push_back(const_cast<char*>(a.c_str()));
+        v.push_back(nullptr);
+        if (programa.find('/') != std::string::npos) execv(programa.c_str(), v.data());
+        else execvp(programa.c_str(), v.data());
+        _exit(127);
+    }
+    int estado = 0;
+    waitpid(p, &estado, 0);
+    return WIFEXITED(estado) && WEXITSTATUS(estado) == 0;
 #endif
 }
 

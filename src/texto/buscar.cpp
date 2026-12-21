@@ -1,5 +1,5 @@
 #include "buscar.h"
-#include "plataforma.h"
+#include "utf8.h"
 #include <FL/Fl.H>
 #include <FL/Fl_Return_Button.H>
 #include <FL/Fl_Text_Buffer.H>
@@ -8,7 +8,7 @@
 #include <cstring>
 #include <strings.h>
 
-DialogoBuscar::DialogoBuscar(Fl_Text_Editor* editor) : editor_(editor) {
+DialogoBuscar::DialogoBuscar(AreaTexto* editor) : editor_(editor) {
     ventana_ = new Fl_Window(420, 130, "Buscar");
     buscar_ = new Fl_Input(95, 10, 315, 25, "Buscar:");
     reemplazar_ = new Fl_Input(95, 40, 315, 25, "Reemplazar:");
@@ -83,7 +83,7 @@ void DialogoBuscar::reemplazar() {
     if (b->selection_position(&ini, &fin)) {
         char* sel = b->selection_text();
         bool coincide = mayusculas_->value() ? std::strcmp(sel, buscar_->value()) == 0
-                                             : plataforma::igualesSinMayusculas(sel, buscar_->value());
+                                             : utf8::igualesSinMayusculas(sel, buscar_->value());   // con tildes: ACCIÓN = acción
         free(sel);
         if (coincide) {
             b->replace_selection(reemplazar_->value());

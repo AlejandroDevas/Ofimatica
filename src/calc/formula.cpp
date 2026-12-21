@@ -1,4 +1,5 @@
 #include "formula.h"
+#include "utf8.h"
 #include "plataforma.h"
 #include <algorithm>
 #include <cctype>
@@ -112,18 +113,7 @@ const InfoFuncion* buscarFuncion(const std::string& n) {
     return nullptr;
 }
 
-// Mayusculas ASCII y tambien las letras acentuadas y la ñ (UTF-8, C3 A0..BE -> C3 80..9E).
-std::string mayusculas(std::string s) {
-    for (size_t i = 0; i < s.size(); i++) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
-        if (c == 0xC3 && i + 1 < s.size()) {
-            unsigned char d = static_cast<unsigned char>(s[i + 1]);
-            if (d >= 0xA0 && d <= 0xBE && d != 0xB7) s[i + 1] = static_cast<char>(d - 0x20);
-            i++;
-        } else s[i] = static_cast<char>(std::toupper(c));
-    }
-    return s;
-}
+std::string mayusculas(const std::string& s) { return utf8::mayusculas(s); }
 
 // double -> entero sin desbordar (los valores absurdos dan resultados absurdos, no fallos)
 long long acotar(double x) {
@@ -520,10 +510,7 @@ int comparar(const Valor& a, const Valor& b) {
     if (x.tipo == Valor::VACIO) { if (y.tipo == Valor::TEXTO) x = Valor::texto(""); else x = Valor::numero(0); }
     if (y.tipo == Valor::VACIO) { if (x.tipo == Valor::TEXTO) y = Valor::texto(""); else y = Valor::numero(0); }
     if (rango(x) != rango(y)) return rango(x) < rango(y) ? -1 : 1;
-    if (x.tipo == Valor::TEXTO) {
-        std::string p = mayusculas(x.txt), q = mayusculas(y.txt);
-        return p < q ? -1 : (p > q ? 1 : 0);
-    }
+    if (x.tipo == Valor::TEXTO) return utf8::comparar(x.txt, y.txt);   // en español: á junto a la a, ñ despues de n
     return x.num < y.num ? -1 : (x.num > y.num ? 1 : 0);
 }
 
@@ -878,9 +865,7 @@ private:
                 Valor v = arg(0);
                 if (v.esError()) return v;
                 std::string t = comoTexto(v);
-                for (char& ch : t) ch = static_cast<char>(info->id == F_MAYUSC ? std::toupper(static_cast<unsigned char>(ch))
-                                                                             : std::tolower(static_cast<unsigned char>(ch)));
-                return Valor::texto(t);
+                return Valor::texto(info->id == F_MAYUSC ? utf8::mayusculas(t) : utf8::minusculas(t));
             }
             case F_SUMARSI: case F_CONTARSI: {
                 const Formula::Nodo& rango = f_.nodos_[n.args[0]];

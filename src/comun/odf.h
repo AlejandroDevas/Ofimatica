@@ -1,6 +1,7 @@
 #ifndef ODF_H
 #define ODF_H
 
+#include <functional>
 #include <string>
 #include <vector>
 #include "xml.h"
@@ -20,6 +21,11 @@ void espaciosDeNombres(xml::Escritor& w);
 // meta.xml, el manifiesto y los archivos extra (imagenes...).
 bool guardar(const std::string& ruta, const char* mime, const std::string& content,
              const std::string& styles, const std::vector<zip::Entrada>& extras, std::string& error);
+
+// Si esta puesta, guardar() no comprime ni escribe: le pasa las partes del paquete
+// (ruta incluida) y devuelve true. La usa el autoguardado para comprimir y escribir
+// en otro hilo, sin congelar la ventana. Solo se toca desde el hilo de la interfaz.
+extern std::function<void(const std::string& ruta, std::vector<zip::Entrada> partes)> alEmpaquetar;
 
 // Abre el paquete y analiza content.xml y styles.xml (si esta).
 // mimePrefijo: por ejemplo MIME_TEXTO; acepta tambien las variantes de plantilla.

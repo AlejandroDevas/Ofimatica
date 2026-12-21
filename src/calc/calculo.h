@@ -1,6 +1,7 @@
 #ifndef CALCULO_H
 #define CALCULO_H
 
+#include "utf8.h"
 #include <functional>
 #include <memory>
 #include <vector>
@@ -42,8 +43,12 @@ private:
     struct Cambio {
         int hoja, f1, c1, f2, c2;
         std::vector<Libro::CeldaGuardada> antes, despues;
-        // cambios que mueven todo (insertar o eliminar filas): el libro entero
+        // cambios que mueven todo (insertar o eliminar filas, hojas): el libro entero.
+        // "todoDespues" se toma recien al deshacer (el libro en ese momento es
+        // justo el de despues del cambio), asi la pila de deshacer guarda una sola
+        // copia por paso y no dos.
         std::shared_ptr<Libro::Instantanea> todoAntes, todoDespues;
+        size_t bytes = 0;   // memoria aproximada del paso (para el tope)
     };
     // Lo ultimo que se copio desde esta ventana: si el portapapeles trae el mismo
     // texto, se pegan las formulas y formatos y no solo lo que se veia.
@@ -54,6 +59,10 @@ private:
     };
 
     Fl_Window* window_;
+    // Como estaba escrito el .csv abierto, para guardarlo igual. Uno nuevo va en
+    // UTF-8 con BOM: asi Excel lo abre con las tildes bien.
+    utf8::Codificacion codificacionCsv_ = utf8::UTF8_BOM;
+    bool crlfCsv_ = false;
     Fl_Menu_Bar* menu_;
     Fl_Box* etiquetaCelda_;
     EntradaFormula* entrada_;
@@ -86,9 +95,13 @@ private:
 
     // Hace fn() registrando el rango para poder deshacerlo.
     void cambiar(int f1, int c1, int f2, int c2, const std::function<void()>& fn);
+    // Hace fn() guardando el libro entero para poder deshacerlo (fn devuelve false
+    // si no cambio nada). "h" es la hoja que se muestra al deshacer.
+    bool cambiarTodo(int h, const std::function<bool()>& fn);
+    void apilar(Cambio c);   // a la pila de deshacer, respetando el tope de memoria
     void deshacer();
     void rehacer();
-    void aplicar(const Cambio& c, bool haciaAtras);
+    void aplicar(Cambio& c, bool haciaAtras);
 
     void borrarSeleccion();
     void copiar(bool cortar);

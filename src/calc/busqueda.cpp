@@ -1,4 +1,5 @@
 #include "busqueda.h"
+#include "utf8.h"
 #include <algorithm>
 #include <cctype>
 #include <vector>
@@ -8,18 +9,7 @@ namespace busqueda {
 
 namespace {
 
-// Minusculas ASCII y de las letras acentuadas y la ñ (UTF-8, C3 80..9E -> C3 A0..BE).
-std::string minusculas(std::string s) {
-    for (size_t i = 0; i < s.size(); i++) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
-        if (c == 0xC3 && i + 1 < s.size()) {
-            unsigned char d = static_cast<unsigned char>(s[i + 1]);
-            if (d >= 0x80 && d <= 0x9E && d != 0x97) s[i + 1] = static_cast<char>(d + 0x20);
-            i++;
-        } else if (c < 0x80) s[i] = static_cast<char>(std::tolower(c));
-    }
-    return s;
-}
+std::string minusculas(const std::string& s) { return utf8::minusculas(s); }
 
 std::string dondeBuscar(Libro& l, const Opciones& o, int h, int f, int c) {
     return o.enFormulas ? l.crudo(h, f, c) : l.mostrar(h, f, c);

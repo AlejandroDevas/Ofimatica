@@ -166,8 +166,6 @@ PRUEBA("plataforma: fechas, procesos y rutas") {
     CHECK_EQ(t.tm_year, 71);
     CHECK_EQ(plataforma::desdeUtc(t), static_cast<std::time_t>(86400 * 365));
     CHECK(plataforma::procesoVivo(plataforma::pid()));
-    CHECK(plataforma::igualesSinMayusculas("Casa", "cASA"));
-    CHECK(!plataforma::igualesSinMayusculas("Casa", "Casas"));
     CHECK(!plataforma::rutaEjecutable().empty());
     CHECK(archivo::existe(plataforma::rutaEjecutable()));
     CHECK_EQ(archivo::nombre("a/b/c.odt"), std::string("c.odt"));

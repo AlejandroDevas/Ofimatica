@@ -1,3 +1,4 @@
+#include "utf8.h"
 #include "libro.h"
 #include "plataforma.h"
 #include <algorithm>
@@ -17,10 +18,7 @@ namespace {
 const std::string VACIA;
 const Formato FORMATO_NORMAL;
 
-std::string mayusculas(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    return s;
-}
+std::string mayusculas(const std::string& s) { return utf8::mayusculas(s); }
 
 std::string recortar(const std::string& s) {
     size_t a = s.find_first_not_of(" \t"), b = s.find_last_not_of(" \t");
@@ -481,11 +479,14 @@ void Libro::restaurarRango(int h, int f1, int c1, int f2, int c2, const std::vec
 
 void Libro::ordenar(int h, int f1, int c1, int f2, int c2, int colClave, bool ascendente) {
     if (f1 >= f2) return;
-    struct Fila { std::vector<CeldaGuardada> celdas; Valor clave; int original; };
+    // orden en español (á = a, ñ despues de n), con la clave calculada una vez por fila
+    struct Fila { std::vector<CeldaGuardada> celdas; Valor clave; std::string orden, mayus; int original; };
     std::vector<Fila> filas(f2 - f1 + 1);
     for (int f = f1; f <= f2; f++) {
-        filas[f - f1].clave = valor(h, f, colClave);
-        filas[f - f1].original = f;
+        Fila& fi = filas[f - f1];
+        fi.clave = valor(h, f, colClave);
+        fi.original = f;
+        if (fi.clave.tipo == Valor::TEXTO) { fi.orden = utf8::claveOrden(fi.clave.txt); fi.mayus = utf8::mayusculas(fi.clave.txt); }
     }
     for (const CeldaGuardada& g : copiarRango(h, f1, c1, f2, c2)) filas[g.f - f1].celdas.push_back(g);
     // Vacias siempre al final; numeros antes que texto.
@@ -495,7 +496,7 @@ void Libro::ordenar(int h, int f1, int c1, int f2, int c2, int colClave, bool as
         int ra = a.clave.tipo == Valor::TEXTO ? 1 : 0, rb = b.clave.tipo == Valor::TEXTO ? 1 : 0;
         int r;
         if (ra != rb) r = ra < rb ? -1 : 1;
-        else if (ra) { std::string x = mayusculas(a.clave.txt), y = mayusculas(b.clave.txt); r = x < y ? -1 : (x > y ? 1 : 0); }
+        else if (ra) { r = a.orden.compare(b.orden); if (r == 0) r = a.mayus.compare(b.mayus); }
         else r = a.clave.num < b.clave.num ? -1 : (a.clave.num > b.clave.num ? 1 : 0);
         return ascendente ? r < 0 : r > 0;
     };
@@ -843,9 +844,11 @@ std::string Libro::aCsv(int h, char sep) const {
     return out;
 }
 
-int Libro::deCsv(int h, const std::string& csv, char sep) {
+int Libro::deCsv(int h, const std::string& datos, char sep) {
+    // en UTF-8 aunque venga en Latin-1 o UTF-16 (y sin el BOM que agrega Excel):
+    // si no, la hoja guardaria un ODS que otros programas no abren
+    const std::string csv = utf8::deArchivo(datos);
     size_t i = 0;
-    if (csv.compare(0, 3, "\xEF\xBB\xBF") == 0) i = 3;   // BOM de UTF-8 (lo agrega Excel)
     if (!sep) {
         // el separador que mas aparece en la primera linea (fuera de comillas)
         int comas = 0, puntoComas = 0, tabs = 0;

@@ -25,6 +25,24 @@ namespace {
 const int ALTO_BARRA = 25;
 const int ALTO_PIE = 24;
 const size_t MAX_DESHACER = 200;
+// Tope de memoria de deshacer + rehacer. Un paso que guarda el libro entero ocupa
+// ~90 bytes por celda (medido en la ASUS: 4.4 MB con 50 000 celdas); sin tope, 200
+// pasos llegaban a 1.7 GB en un equipo de 2 GB.
+const size_t MAX_BYTES_DESHACER = 64u << 20;
+
+size_t bytesCeldas(const std::vector<Libro::CeldaGuardada>& v) {
+    size_t b = v.capacity() * sizeof(Libro::CeldaGuardada);
+    for (const Libro::CeldaGuardada& c : v)
+        if (c.crudo.capacity() > 15) b += c.crudo.capacity();   // los cortos van dentro del string
+    return b;
+}
+size_t bytesInstantanea(const std::shared_ptr<Libro::Instantanea>& i) {
+    if (!i) return 0;
+    size_t b = sizeof(Libro::Instantanea);
+    for (const auto& h : i->hojas)
+        b += sizeof(h) + bytesCeldas(h.celdas) + h.anchos.size() * 48 + h.combinadas.capacity() * sizeof(Libro::Combinada);
+    return b;
+}
 Calculo* deMenu(void* v) { return static_cast<Calculo*>(v); }
 }
 
@@ -74,6 +92,7 @@ Calculo::Calculo(int w, int h, const char* titulo) {
 
     int yPie = h - ALTO_PIE;
     pestanas_ = new Fl_Group(0, yPie, w / 2, ALTO_PIE);
+    pestanas_->user_data(this);   // para cb_pestana
     pestanas_->end();
     estado_ = new Fl_Box(w / 2, yPie, w - w / 2, ALTO_PIE);
     estado_->box(FL_THIN_DOWN_BOX);
@@ -100,11 +119,16 @@ Calculo::Calculo(int w, int h, const char* titulo) {
         return true;
     };
     auto cargarCsv = [this](const std::string& ruta, std::string& err) {
-        std::string csv;
-        if (!archivo::leer(ruta, csv)) { err = "No se pudo leer el archivo."; return false; }
+        std::string bytes;
+        if (!archivo::leer(ruta, bytes)) { err = "No se pudo leer el archivo."; return false; }
+        utf8::Codificacion cod;
+        std::string csv = utf8::deArchivo(bytes, cod);
+        bool crlf = csv.find("\r\n") != std::string::npos;
         libro_.vaciar();
         int perdidas = libro_.deCsv(0, csv);
         documentoNuevo();
+        codificacionCsv_ = cod;
+        crlfCsv_ = crlf;
         if (perdidas > 0)
             err = "Este archivo es más grande que la hoja. " + std::to_string(perdidas) +
                   " celdas con datos no caben y se perderán si guardas.";
@@ -112,7 +136,15 @@ Calculo::Calculo(int w, int h, const char* titulo) {
     };
     auto guardarCsv = [this](const std::string& ruta, std::string& err) {
         // con coma decimal, el separador es punto y coma (como lo espera LibreOffice en esa region)
-        if (!archivo::escribir(ruta, libro_.aCsv(hoja(), libro_.regional.comaDecimal ? ';' : ','))) {
+        std::string t = libro_.aCsv(hoja(), libro_.regional.comaDecimal ? ';' : ',');
+        if (crlfCsv_) t = utf8::aSaltosWindows(t);
+        bool perdido;
+        std::string bytes = utf8::aArchivo(t, codificacionCsv_, perdido);
+        if (perdido) {   // algo no entra en Latin-1: mejor UTF-8 (con BOM, para Excel) que perderlo
+            codificacionCsv_ = utf8::UTF8_BOM;
+            bytes = utf8::aArchivo(t, codificacionCsv_, perdido);
+        }
+        if (!archivo::escribir(ruta, bytes)) {
             err = "No se pudo escribir (¿disco lleno o sin permiso?).";
             return false;
         }
@@ -163,6 +195,7 @@ void Calculo::construirMenu() {
 
     menu_->add("Editar/Deshacer", FL_COMMAND + 'z', [](Fl_Widget*, void* v) { deMenu(v)->deshacer(); }, this);
     menu_->add("Editar/Rehacer", FL_COMMAND + 'y', [](Fl_Widget*, void* v) { deMenu(v)->rehacer(); }, this, FL_MENU_DIVIDER);
+    menu_->add("Editar/Rehacer (Ctrl+Shift+Z)", FL_COMMAND + FL_SHIFT + 'z', [](Fl_Widget*, void* v) { deMenu(v)->rehacer(); }, this, FL_MENU_INVISIBLE);   // el otro atajo comun
     menu_->add("Editar/Cortar", FL_COMMAND + 'x', [](Fl_Widget*, void* v) { deMenu(v)->copiar(true); }, this);
     menu_->add("Editar/Copiar", FL_COMMAND + 'c', [](Fl_Widget*, void* v) { deMenu(v)->copiar(false); }, this);
     menu_->add("Editar/Pegar", FL_COMMAND + 'v', [](Fl_Widget*, void* v) {
@@ -245,6 +278,8 @@ void Calculo::cb_cambio(Fl_Widget*, void* v) {
 
 void Calculo::documentoNuevo() {
     editando_ = false;
+    codificacionCsv_ = utf8::UTF8_BOM;
+    crlfCsv_ = false;
     deshacer_.clear();
     rehacer_.clear();
     copiado_ = Copiado();
@@ -321,8 +356,10 @@ void Calculo::actualizarEstado() {
 
 // ---- hojas --------------------------------------------------------------------------------
 
-void Calculo::cb_pestana(Fl_Widget* w, void* v) {
-    Calculo* c = static_cast<Calculo*>(v);
+// argument() es el numero de hoja; el Calculo esta en el grupo de las pestañas
+// (en FLTK argument() y user_data() son el mismo dato).
+void Calculo::cb_pestana(Fl_Widget* w, void*) {
+    Calculo* c = static_cast<Calculo*>(w->parent()->user_data());
     int h = static_cast<int>(w->argument());
     if (h < 0) { c->nuevaHoja(); return; }
     if (Fl::event_button() == 3 || Fl::event_clicks() > 0) {
@@ -349,15 +386,15 @@ void Calculo::reconstruirPestanas() {
         b->labelsize(12);
         b->box(h == hoja() ? FL_DOWN_BOX : FL_UP_BOX);
         if (h == hoja()) { b->color(FL_WHITE); b->labelcolor(FL_BLACK); b->labelfont(FL_HELVETICA_BOLD); }
+        b->callback(cb_pestana);
         b->argument(h);
-        b->callback(cb_pestana, this);
         b->tooltip("Doble clic: renombrar");
         b->visible_focus(0);
         x += w;
     }
     Fl_Button* mas = new Fl_Button(x, pestanas_->y() + 1, 24, ALTO_PIE - 2, "+");
+    mas->callback(cb_pestana);
     mas->argument(-1);
-    mas->callback(cb_pestana, this);
     mas->tooltip("Nueva hoja");
     mas->visible_focus(0);
     pestanas_->end();
@@ -375,8 +412,8 @@ void Calculo::cambiarHoja(int h) {
 
 void Calculo::nuevaHoja() {
     confirmarEdicion();
-    int h = libro_.agregarHoja();
-    gestor_->marcarModificado();
+    int h = -1;
+    cambiarTodo(hoja(), [&]() { h = libro_.agregarHoja(); return true; });
     tabla_->ponerHoja(h);
     reconstruirPestanas();
     actualizarBarra();
@@ -385,7 +422,8 @@ void Calculo::nuevaHoja() {
 void Calculo::renombrarHoja() {
     const char* r = fl_input("Nombre de la hoja:", libro_.nombreHoja(hoja()).c_str());
     if (!r || libro_.nombreHoja(hoja()) == r) return;
-    if (!libro_.renombrarHoja(hoja(), r)) {
+    std::string nombre = r;   // fl_input reutiliza su buffer
+    if (!cambiarTodo(hoja(), [&]() { return libro_.renombrarHoja(hoja(), nombre); })) {
         fl_alert("No se puede usar ese nombre: está vacío, ya existe o tiene alguno de estos caracteres: [ ] * ? : / \\ ' !");
         return;
     }
@@ -397,15 +435,14 @@ void Calculo::renombrarHoja() {
 
 void Calculo::eliminarHoja() {
     if (libro_.hojas() <= 1) { fl_alert("El libro debe tener al menos una hoja."); return; }
-    int r = fl_choice("¿Eliminar la hoja «%s»? Esto no se puede deshacer.", "Cancelar", "Eliminar", nullptr,
+    int r = fl_choice("¿Eliminar la hoja «%s»? Se puede deshacer con Ctrl+Z.", "Cancelar", "Eliminar", nullptr,
                       libro_.nombreHoja(hoja()).c_str());
     if (r != 1) return;
     editando_ = false;
     int h = hoja();
-    libro_.eliminarHoja(h);
-    deshacer_.clear();   // los pasos guardados apuntan a indices de hoja que cambiaron
-    rehacer_.clear();
-    gestor_->marcarModificado();
+    // Paso con el libro entero: los pasos anteriores apuntan a indices de hoja que
+    // cambian, pero al deshacer se vuelve primero a este estado y quedan bien.
+    cambiarTodo(h, [&]() { return libro_.eliminarHoja(h); });
     tabla_->ponerHoja(std::min(h, libro_.hojas() - 1));
     reconstruirPestanas();
     actualizarBarra();
@@ -420,21 +457,60 @@ void Calculo::cambiar(int f1, int c1, int f2, int c2, const std::function<void()
     c.antes = libro_.copiarRango(c.hoja, f1, c1, f2, c2);
     fn();
     c.despues = libro_.copiarRango(c.hoja, f1, c1, f2, c2);
-    deshacer_.push_back(std::move(c));
-    if (deshacer_.size() > MAX_DESHACER) deshacer_.erase(deshacer_.begin());
-    rehacer_.clear();
+    apilar(std::move(c));
     gestor_->marcarModificado();
     tabla_->redraw();
     actualizarEstado();
 }
 
-void Calculo::aplicar(const Cambio& c, bool haciaAtras) {
+bool Calculo::cambiarTodo(int h, const std::function<bool()>& fn) {
+    Cambio c;
+    c.hoja = h;
+    c.f1 = c.f2 = tabla_->filaSel();
+    c.c1 = c.c2 = tabla_->colSel();
+    c.todoAntes = std::make_shared<Libro::Instantanea>(libro_.instantanea());
+    if (!fn()) return false;
+    apilar(std::move(c));
+    gestor_->marcarModificado();
+    return true;
+}
+
+void Calculo::apilar(Cambio c) {
+    c.bytes = sizeof(Cambio) + bytesCeldas(c.antes) + bytesCeldas(c.despues) +
+              bytesInstantanea(c.todoAntes) + bytesInstantanea(c.todoDespues);
+    deshacer_.push_back(std::move(c));
+    rehacer_.clear();
+    // Se olvidan los pasos mas viejos; el ultimo siempre se puede deshacer.
+    size_t total = 0;
+    for (const Cambio& x : deshacer_) total += x.bytes;
+    size_t quitar = 0;
+    while (deshacer_.size() - quitar > 1 &&
+           (deshacer_.size() - quitar > MAX_DESHACER || total > MAX_BYTES_DESHACER)) {
+        total -= deshacer_[quitar].bytes;
+        quitar++;
+    }
+    if (quitar) deshacer_.erase(deshacer_.begin(), deshacer_.begin() + quitar);
+}
+
+void Calculo::aplicar(Cambio& c, bool haciaAtras) {
     editando_ = false;
-    if (c.hoja != hoja() && c.hoja < libro_.hojas()) { tabla_->ponerHoja(c.hoja); reconstruirPestanas(); }
     if (c.todoAntes) {
-        libro_.restaurar(haciaAtras ? *c.todoAntes : *c.todoDespues);
+        if (haciaAtras) {
+            // el libro de ahora es el de despues del cambio: se guarda para rehacer
+            c.todoDespues = std::make_shared<Libro::Instantanea>(libro_.instantanea());
+            libro_.restaurar(*c.todoAntes);
+        } else {
+            libro_.restaurar(*c.todoDespues);
+            c.todoDespues.reset();   // al volver a deshacer se toma de nuevo
+        }
+        c.bytes = sizeof(Cambio) + bytesInstantanea(c.todoAntes) + bytesInstantanea(c.todoDespues);
+        tabla_->ponerHoja(std::max(0, std::min(c.hoja, libro_.hojas() - 1)));
         tabla_->recargarAnchos();
-    } else libro_.restaurarRango(c.hoja, c.f1, c.c1, c.f2, c.c2, haciaAtras ? c.antes : c.despues);
+        reconstruirPestanas();
+    } else {
+        if (c.hoja != hoja() && c.hoja < libro_.hojas()) { tabla_->ponerHoja(c.hoja); reconstruirPestanas(); }
+        libro_.restaurarRango(c.hoja, c.f1, c.c1, c.f2, c.c2, haciaAtras ? c.antes : c.despues);
+    }
     tabla_->seleccionarRango(c.f1, c.c1, c.f2, c.c2);
     gestor_->marcarModificado();
     actualizarBarra();
@@ -597,10 +673,7 @@ void Calculo::combinarCeldas(bool combinar) {
     c.todoAntes = std::make_shared<Libro::Instantanea>(libro_.instantanea());
     bool hecho = combinar ? libro_.combinar(h, f1, c1, f2, c2) : libro_.descombinar(h, f1, c1, f2, c2) > 0;
     if (!hecho) return;
-    c.todoDespues = std::make_shared<Libro::Instantanea>(libro_.instantanea());
-    deshacer_.push_back(std::move(c));
-    if (deshacer_.size() > MAX_DESHACER) deshacer_.erase(deshacer_.begin());
-    rehacer_.clear();
+    apilar(std::move(c));
     gestor_->marcarModificado();
     tabla_->seleccionar(f1, c1);
     if (!combinar) tabla_->seleccionarRango(f1, c1, f2, c2);
@@ -868,9 +941,7 @@ void Calculo::estructura(bool filas, bool insertar) {
     c.todoAntes = std::make_shared<Libro::Instantanea>(libro_.instantanea());
     if (insertar) filas ? libro_.insertarFilas(h, desde, n) : libro_.insertarColumnas(h, desde, n);
     else filas ? libro_.eliminarFilas(h, desde, n) : libro_.eliminarColumnas(h, desde, n);
-    c.todoDespues = std::make_shared<Libro::Instantanea>(libro_.instantanea());
-    deshacer_.push_back(std::move(c));
-    rehacer_.clear();
+    apilar(std::move(c));
     gestor_->marcarModificado();
     if (!filas) tabla_->recargarAnchos();
     actualizarBarra();
@@ -937,9 +1008,7 @@ void Calculo::reemplazarTodo() {
         fl_message(o.enFormulas ? "No se encontró «%s»." : "No se encontró «%s» fuera de las fórmulas.", o.texto.c_str());
         return;
     }
-    cb.todoDespues = std::make_shared<Libro::Instantanea>(libro_.instantanea());
-    deshacer_.push_back(std::move(cb));
-    rehacer_.clear();
+    apilar(std::move(cb));
     gestor_->marcarModificado();
     actualizarBarra();
     tabla_->redraw();

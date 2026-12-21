@@ -63,7 +63,10 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
 
 ## Prioridad baja
 
-- [ ] 14. Texto: widget propio de párrafos (distinto alto de línea, tablas, imágenes).
+- [x] 14. Texto: widget propio de párrafos (`src/texto/area_texto.cpp`, 21-dic): alineación,
+  títulos de su tamaño, sangría colgante en listas y columna del ancho de la hoja.
+  Interlineado (1, 1,5, 2) y sangría (primera línea, 1,25 y 2,5 cm) hechos el mismo día.
+  Tablas simples hechas el mismo día (§15 del análisis). Faltan las imágenes.
 - [ ] 15. Portabilidad: `make estatico` en Debian estable o AppImage; íconos PNG de 48 y 64 px.
 - [x] 16. Integración continua en GitHub Actions (Arch): compila, `make test`,
   `make asan` y la validación con LibreOffice en cada push.
@@ -75,5 +78,5 @@ Análisis hecho al terminar las fases 0 a 5 de `PLAN.md` (diciembre de 2026).
   continua instala `hunspell hunspell-es_any` y las corre con el diccionario de
   verdad. Se corrigió que ¿ ¡ « » — y las comillas tipográficas quedaran
   pegadas a la palabra. Probado también en la ASUS con `hunspell-es_mx`:
-  subraya al abrir (F7) y al escribir, y coincide con `hunspell -l` (que
+  subraya al abrir (hoy Shift+F7; F7 abre la revisión palabra por palabra) y al escribir, y coincide con `hunspell -l` (que
   también rechaza palabras que faltan en el diccionario, como «rarísima»).
