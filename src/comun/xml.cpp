@@ -1,5 +1,6 @@
 #include <algorithm>
 #include "xml.h"
+#include "utf8.h"
 #include <cstdlib>
 #include <cstring>
 #include <utility>
@@ -9,17 +10,22 @@ namespace xml {
 std::string escapar(const std::string& s) {
     std::string r;
     r.reserve(s.size());
-    for (char c : s) {
+    for (size_t i = 0; i < s.size();) {
+        char c = s[i];
         switch (c) {
             case '&': r += "&amp;"; break;
             case '<': r += "&lt;"; break;
             case '>': r += "&gt;"; break;
             case '"': r += "&quot;"; break;
             default:
-                // XML 1.0 no admite caracteres de control (salvo tab y saltos de linea)
-                if (static_cast<unsigned char>(c) < 32 && c != '\t' && c != '\n' && c != '\r') break;
-                r += c;
+                if (static_cast<unsigned char>(c) >= 0x20 && static_cast<unsigned char>(c) < 0x80) { r += c; break; }
+                // XML 1.0 no admite caracteres de control (salvo tab y saltos de linea), y
+                // con un solo byte que no sea UTF-8 valido (un texto en Latin-1) otros
+                // programas no abren el archivo: eso pasa a U+FFFD
+                i += utf8::copiarCaracter(s, i, r);
+                continue;
         }
+        i++;
     }
     return r;
 }
@@ -65,16 +71,6 @@ std::string Nodo::textoTodo() const {
 // ---- Analizador --------------------------------------------------------------
 
 namespace {
-
-void utf8(std::string& out, unsigned long cp) {
-    if (cp < 0x80) out += char(cp);
-    else if (cp < 0x800) { out += char(0xC0 | (cp >> 6)); out += char(0x80 | (cp & 0x3F)); }
-    else if (cp < 0x10000) { out += char(0xE0 | (cp >> 12)); out += char(0x80 | ((cp >> 6) & 0x3F)); out += char(0x80 | (cp & 0x3F)); }
-    else if (cp < 0x110000) {
-        out += char(0xF0 | (cp >> 18)); out += char(0x80 | ((cp >> 12) & 0x3F));
-        out += char(0x80 | ((cp >> 6) & 0x3F)); out += char(0x80 | (cp & 0x3F));
-    }
-}
 
 class Analizador {
 public:
@@ -150,7 +146,7 @@ private:
             else if (!ent.empty() && ent[0] == '#') {
                 unsigned long cp = (ent.size() > 1 && (ent[1] == 'x' || ent[1] == 'X'))
                     ? std::strtoul(ent.c_str() + 2, nullptr, 16) : std::strtoul(ent.c_str() + 1, nullptr, 10);
-                utf8(out, cp);
+                utf8::agregar(out, cp);   // sin &#0;, controles ni sustitutos: cortarian el texto
             } else { out += c; continue; }   // entidad desconocida: se deja tal cual
             i = pc;
         }
@@ -233,7 +229,15 @@ private:
 
 bool analizar(const std::string& doc, Nodo& raiz, std::string& error, size_t maxNodos) {
     raiz = Nodo();
-    bool ok = Analizador(doc, maxNodos).documento(raiz, error);
+    // Un XML con bytes nulos o que no son UTF-8 (hecho a mano, o dañado) se lee
+    // saneado: asi ningun texto llega cortado ni con bytes invalidos al documento.
+    std::string saneado;
+    const std::string* fuente = &doc;
+    if (!utf8::limpio(doc)) {
+        saneado = utf8::sanear(doc);
+        fuente = &saneado;
+    }
+    bool ok = Analizador(*fuente, maxNodos).documento(raiz, error);
     if (!ok) raiz = Nodo();   // no dejar medio arbol ocupando memoria
     return ok;
 }

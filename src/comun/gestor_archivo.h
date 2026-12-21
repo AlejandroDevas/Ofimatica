@@ -1,8 +1,11 @@
 #ifndef GESTOR_ARCHIVO_H
 #define GESTOR_ARCHIVO_H
 
+#include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
+#include <thread>
 #include <string>
 #include <vector>
 #include <FL/Fl_Menu_Bar.H>
@@ -76,6 +79,12 @@ private:
     int formatoActual_ = 0;
     bool modificado_ = false;
     bool cambiosSinAutoguardar_ = false;
+    // Autoguardado: espera a que el usuario deje de escribir, arma el documento en
+    // este hilo (toca el modelo) y lo comprime y escribe en otro (segundo nucleo).
+    std::chrono::steady_clock::time_point ultimaEdicion_;
+    std::thread hiloAutoguardado_;
+    std::atomic<bool> autoguardadoFallo_{false};
+    void esperarAutoguardado();   // espera al hilo; si fallo, queda pendiente otra vez
     std::vector<std::unique_ptr<Reciente>> recientes_;
 
     static void cb_nuevo(Fl_Widget*, void*);

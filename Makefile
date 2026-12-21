@@ -24,7 +24,8 @@ FLTK_CXX := $(filter -I% -D%,$(shell $(FLTK_CONFIG) --use-images --cxxflags))
 # En PC, codigo para cualquier x86-64 (ver arriba); en ARM, el de la arquitectura.
 ARQ      := $(shell $(CXX) -dumpmachine)
 MARCH     = $(if $(findstring x86_64,$(ARQ)),-march=x86-64 -mtune=generic,)
-CXXFLAGS  = -std=c++17 $(MARCH) $(OPT) -Wall -Wextra -MMD -MP -Isrc/comun $(FLTK_CXX) $(CXX_PLATAFORMA)
+# -pthread: el autoguardado comprime y escribe en otro hilo (glibc < 2.34 lo necesita)
+CXXFLAGS  = -std=c++17 $(MARCH) $(OPT) -pthread -Wall -Wextra -MMD -MP -Isrc/comun $(FLTK_CXX) $(CXX_PLATAFORMA)
 LDFLAGS  ?= -s -Wl,--as-needed
 
 ifeq ($(OS),Windows_NT)
@@ -33,7 +34,7 @@ ifeq ($(OS),Windows_NT)
 EXE             = .exe
 WINDRES        ?= windres
 CXX_PLATAFORMA  = -D_USE_MATH_DEFINES
-LIBS            = $(shell $(FLTK_CONFIG) --use-images --ldstaticflags) -ljpeg -lz -static
+LIBS            = $(shell $(FLTK_CONFIG) --use-images --ldstaticflags) -ljpeg -lz -pthread -static
 LIBS_PRUEBAS    = -ljpeg -lz -lshell32 -static
 # icono y version de cada .exe
 RES_LANZADOR    = datos/windows/lanzador.o
@@ -47,7 +48,7 @@ datos/windows/%.o: datos/windows/%.rc $(wildcard datos/windows/*.ico)
 else
 EXE             =
 CXX_PLATAFORMA  =
-LIBS            = $(shell $(FLTK_CONFIG) --use-images --ldflags) -ljpeg -lz -ldl
+LIBS            = $(shell $(FLTK_CONFIG) --use-images --ldflags) -ljpeg -lz -ldl -pthread
 LIBS_PRUEBAS    = -ljpeg -lz -ldl
 endif
 
@@ -154,7 +155,7 @@ dist:
 # fontconfig siguen siendo del sistema (estan en cualquier escritorio). Para que
 # funcione en distros viejas, compilar en la mas vieja que se quiera soportar
 # (por ejemplo Debian estable): glibc solo es compatible hacia adelante.
-LIBS_ESTATICAS = $(shell $(FLTK_CONFIG) --use-images --ldstaticflags) -lz -ldl -static-libstdc++ -static-libgcc
+LIBS_ESTATICAS = $(shell $(FLTK_CONFIG) --use-images --ldstaticflags) -lz -ldl -pthread -static-libstdc++ -static-libgcc
 
 estatico: $(OBJ_LANZADOR) $(OBJ_TEXTO) $(OBJ_CALC) $(OBJ_PRESENTA) $(LIBCOMUN)
 	@mkdir -p dist/estatico

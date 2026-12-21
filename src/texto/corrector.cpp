@@ -40,6 +40,10 @@ bool esApostrofo(unsigned cp) { return cp == '\'' || cp == 0x2019; }
 }  // namespace
 
 void palabras(const std::string& t, const std::function<void(size_t, size_t)>& fn) {
+    recorrer(t, [&](size_t a, size_t z) { fn(a, z); return true; });
+}
+
+void recorrer(const std::string& t, const std::function<bool(size_t, size_t)>& fn) {
     size_t i = 0;
     while (i < t.size()) {
         unsigned cp;
@@ -59,8 +63,60 @@ void palabras(const std::string& t, const std::function<void(size_t, size_t)>& f
             }
             break;
         }
-        if (!conCifras && letras >= 2) fn(ini, finLetras);
+        if (!conCifras && letras >= 2 && !fn(ini, finLetras)) return;
     }
+}
+
+bool siguienteError(const std::string& t, size_t desde, const std::function<bool(const std::string&)>& bien,
+                    size_t& ini, size_t& fin) {
+    bool hay = false;
+    recorrer(t, [&](size_t a, size_t z) {
+        if (a < desde || bien(t.substr(a, z - a))) return true;
+        ini = a;
+        fin = z;
+        hay = true;
+        return false;
+    });
+    return hay;
+}
+
+std::vector<size_t> apariciones(const std::string& t, const std::string& palabra) {
+    std::vector<size_t> v;
+    if (palabra.empty()) return v;
+    palabras(t, [&](size_t a, size_t z) {
+        if (z - a == palabra.size() && t.compare(a, z - a, palabra) == 0) v.push_back(a);
+    });
+    return v;
+}
+
+bool palabraEn(const std::string& t, size_t pos, size_t& ini, size_t& fin) {
+    bool hay = false;
+    palabras(t, [&](size_t a, size_t z) {
+        if (!hay && a <= pos && pos <= z) { ini = a; fin = z; hay = true; }
+    });
+    return hay;
+}
+
+std::vector<std::string> palabrasDelDiccionario(const std::string& datos) {
+    std::vector<std::string> v;
+    size_t i = 0;
+    while (i < datos.size()) {
+        size_t f = datos.find('\n', i);
+        if (f == std::string::npos) f = datos.size();
+        std::string l = datos.substr(i, f - i);
+        while (!l.empty() && (l.back() == '\r' || l.back() == ' ' || l.back() == '\t')) l.pop_back();
+        size_t a = l.find_first_not_of(" \t");
+        if (a != std::string::npos && l[a] != '#') v.push_back(l.substr(a));
+        i = f + 1;
+    }
+    return v;
+}
+
+std::string conPalabra(const std::string& datos, const std::string& palabra) {
+    for (const std::string& p : palabrasDelDiccionario(datos)) if (p == palabra) return datos;
+    std::string r = datos;
+    if (!r.empty() && r.back() != '\n') r += '\n';
+    return r + palabra + '\n';
 }
 
 }  // namespace corrector
@@ -103,6 +159,9 @@ bool Hunspell::cargar(const std::string& preferido, std::string& error) {
         crear_ = reinterpret_cast<void* (*)(const char*, const char*)>(plataforma::simbolo(biblioteca_, "Hunspell_create"));
         revisar_ = reinterpret_cast<int (*)(void*, const char*)>(plataforma::simbolo(biblioteca_, "Hunspell_spell"));
         destruir_ = reinterpret_cast<void (*)(void*)>(plataforma::simbolo(biblioteca_, "Hunspell_destroy"));
+        sugerir_ = reinterpret_cast<int (*)(void*, char***, const char*)>(plataforma::simbolo(biblioteca_, "Hunspell_suggest"));
+        liberarLista_ = reinterpret_cast<void (*)(void*, char***, int)>(plataforma::simbolo(biblioteca_, "Hunspell_free_list"));
+        agregar_ = reinterpret_cast<int (*)(void*, const char*)>(plataforma::simbolo(biblioteca_, "Hunspell_add"));
         if (!crear_ || !revisar_ || !destruir_) {
             error = "La biblioteca Hunspell instalada no es compatible.";
             plataforma::cerrarBiblioteca(biblioteca_);
@@ -135,17 +194,55 @@ bool Hunspell::cargar(const std::string& preferido, std::string& error) {
     return false;
 }
 
-bool Hunspell::bien(const std::string& palabra) const {
-    if (!manejador_) return true;
-    if (!latin1_) return revisar_(manejador_, palabra.c_str()) != 0;
-    std::string l;   // UTF-8 -> ISO-8859-1; lo que no entra no se puede revisar
+// UTF-8 -> ISO-8859-1; lo que no entra (€, otros alfabetos) no se puede revisar.
+bool Hunspell::aLatin1(const std::string& palabra, std::string& l) const {
+    l.clear();
     for (size_t i = 0; i < palabra.size(); i++) {
         unsigned char c = static_cast<unsigned char>(palabra[i]);
         if (c < 0x80) l += static_cast<char>(c);
         else if ((c == 0xC2 || c == 0xC3) && i + 1 < palabra.size()) {
             l += static_cast<char>(((c & 3) << 6) | (static_cast<unsigned char>(palabra[i + 1]) & 0x3F));
             i++;
-        } else return true;
+        } else return false;
     }
+    return true;
+}
+
+bool Hunspell::bien(const std::string& palabra) const {
+    if (!manejador_) return true;
+    if (!latin1_) return revisar_(manejador_, palabra.c_str()) != 0;
+    std::string l;
+    if (!aLatin1(palabra, l)) return true;
     return revisar_(manejador_, l.c_str()) != 0;
+}
+
+std::vector<std::string> Hunspell::sugerencias(const std::string& palabra, size_t maximo) const {
+    std::vector<std::string> v;
+    if (!manejador_ || !sugerir_ || !liberarLista_) return v;
+    std::string w = palabra;
+    if (latin1_ && !aLatin1(palabra, w)) return v;
+    char** lista = nullptr;
+    int n = sugerir_(manejador_, &lista, w.c_str());
+    for (int i = 0; i < n && v.size() < maximo; i++) {
+        if (!lista[i]) continue;
+        std::string s = lista[i];
+        if (latin1_) {   // ISO-8859-1 -> UTF-8
+            std::string u;
+            for (unsigned char c : s) {
+                if (c < 0x80) u += static_cast<char>(c);
+                else { u += static_cast<char>(0xC0 | (c >> 6)); u += static_cast<char>(0x80 | (c & 0x3F)); }
+            }
+            s = u;
+        }
+        v.push_back(s);
+    }
+    if (lista) liberarLista_(manejador_, &lista, n);
+    return v;
+}
+
+void Hunspell::agregar(const std::string& palabra) {
+    if (!manejador_ || !agregar_) return;
+    std::string w = palabra;
+    if (latin1_ && !aLatin1(palabra, w)) return;
+    agregar_(manejador_, w.c_str());
 }

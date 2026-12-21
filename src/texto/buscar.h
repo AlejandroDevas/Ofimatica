@@ -4,13 +4,13 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Input.H>
-#include <FL/Fl_Text_Editor.H>
+#include "area_texto.h"
 #include <FL/Fl_Window.H>
 
 // Ventana de Buscar / Reemplazar (no modal: se puede seguir escribiendo).
 class DialogoBuscar {
 public:
-    explicit DialogoBuscar(Fl_Text_Editor* editor);
+    explicit DialogoBuscar(AreaTexto* editor);
     ~DialogoBuscar();
 
     void mostrar(bool conReemplazo);
@@ -18,7 +18,7 @@ public:
     bool hayBusqueda() const;
 
 private:
-    Fl_Text_Editor* editor_;
+    AreaTexto* editor_;
     Fl_Window* ventana_;
     Fl_Input* buscar_;
     Fl_Input* reemplazar_;

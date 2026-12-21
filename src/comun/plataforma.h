@@ -17,8 +17,6 @@ void tiempoLocal(std::time_t t, std::tm& r);    // localtime_r
 void tiempoUtc(std::time_t t, std::tm& r);      // gmtime_r
 std::time_t desdeUtc(std::tm& t);               // timegm
 
-bool igualesSinMayusculas(const char* a, const char* b);   // strcasecmp == 0 (ASCII)
-
 // Procesos
 int pid();
 bool procesoVivo(int pid);
@@ -26,6 +24,9 @@ std::string rutaEjecutable();                   // del programa en curso
 // Abre el programa con los argumentos y termina este proceso (execv en Linux).
 // Solo vuelve si no pudo: false.
 bool reemplazarPor(const std::string& programa, const std::vector<std::string>& args);
+// Abre el programa en otro proceso, sin esperar a que termine (para abrir otra
+// ventana). args[0] es el nombre del programa, como en execv.
+bool lanzar(const std::string& programa, const std::vector<std::string>& args);
 // En Windows argv no viene en UTF-8: lo reemplaza por la version UTF-8.
 void argumentosUtf8(int& argc, char**& argv);
 

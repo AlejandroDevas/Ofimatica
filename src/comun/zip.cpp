@@ -20,9 +20,9 @@ unsigned long l32(const std::string& s, size_t p) {
 }
 
 // Deflate "crudo" (sin cabecera zlib), que es lo que usa ZIP.
-bool desinflar(const std::string& in, std::string& out) {
+bool desinflar(const std::string& in, std::string& out, int nivel) {
     z_stream z{};
-    if (deflateInit2(&z, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK) return false;
+    if (deflateInit2(&z, nivel, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK) return false;
     out.resize(deflateBound(&z, in.size()));
     z.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(in.data()));
     z.avail_in = static_cast<uInt>(in.size());
@@ -50,7 +50,7 @@ bool inflar(const char* in, size_t n, size_t tamano, std::string& out) {
 
 }  // namespace
 
-std::string crear(const std::vector<Entrada>& entradas) {
+std::string crear(const std::vector<Entrada>& entradas, int nivel) {
     time_t t = time(nullptr);
     tm lt;
     plataforma::tiempoLocal(t, lt);
@@ -62,7 +62,7 @@ std::string crear(const std::vector<Entrada>& entradas) {
         unsigned long crc = crc32(0L, reinterpret_cast<const Bytef*>(e.datos.data()), static_cast<uInt>(e.datos.size()));
         std::string comprimido;
         unsigned metodo = 0;
-        if (e.comprimir && e.datos.size() > 64 && desinflar(e.datos, comprimido) && comprimido.size() < e.datos.size())
+        if (e.comprimir && e.datos.size() > 64 && desinflar(e.datos, comprimido, nivel) && comprimido.size() < e.datos.size())
             metodo = 8;
         const std::string& cuerpo = metodo ? comprimido : e.datos;
         size_t desplazamiento = out.size();

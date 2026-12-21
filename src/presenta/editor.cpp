@@ -640,6 +640,7 @@ void EditorPresenta::construirMenu() {
 
     menu_->add("Editar/Deshacer", FL_COMMAND + 'z', [](Fl_Widget*, void* v) { deMenu(v)->deshacer(); }, this);
     menu_->add("Editar/Rehacer", FL_COMMAND + 'y', [](Fl_Widget*, void* v) { deMenu(v)->rehacer(); }, this, FL_MENU_DIVIDER);
+    menu_->add("Editar/Rehacer (Ctrl+Shift+Z)", FL_COMMAND + FL_SHIFT + 'z', [](Fl_Widget*, void* v) { deMenu(v)->rehacer(); }, this, FL_MENU_INVISIBLE);   // el otro atajo comun
     menu_->add("Editar/Eliminar cuadro", 0, [](Fl_Widget*, void* v) { deMenu(v)->eliminarCuadro(); }, this);
 
     menu_->add("Diapositiva/Nueva: título y viñetas", FL_COMMAND + 'm', [](Fl_Widget*, void* v) { deMenu(v)->nuevaDiapositiva(Presentacion::TITULO_Y_VINETAS); }, this);
@@ -1089,6 +1090,18 @@ void EditorPresenta::alternarCentro() {
 void EditorPresenta::presentar(bool desdeElPrincipio) {
     terminarEdicion();
     Pantalla pant(&p_, desdeElPrincipio ? 0 : actual_);
+    // Con un proyector o un segundo monitor, la presentacion va a la pantalla
+    // donde NO esta el editor (lo comun: la laptop muestra el editor y el
+    // proyector las diapositivas). Con una sola pantalla, en esa.
+    int pantallas = Fl::screen_count();
+    int destino = window_->screen_num();
+    if (pantallas > 1)
+        for (int i = 0; i < pantallas; i++)
+            if (i != window_->screen_num()) { destino = i; break; }
+    int X, Y, W, H;
+    Fl::screen_xywh(X, Y, W, H, destino);
+    pant.resize(X, Y, W, H);
+    pant.fullscreen_screens(destino, destino, destino, destino);
     pant.fullscreen();
     pant.set_modal();   // el teclado siempre va a la presentacion, aunque el editor recupere el foco
     pant.show();

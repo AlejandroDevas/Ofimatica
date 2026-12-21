@@ -14,7 +14,7 @@
 // van teclas especiales y clics:
 //   {Return} {Tab} {BackSpace} {Delete} {Escape} {Left} {Right} {Up} {Down}
 //   {Home} {End} {PageUp} {PageDown} {F2} {F3}   con prefijos ctrl+ shift+ alt+
-//   {ctrl+b}  {shift+Right}  {clic:120,80}  {dobleclic:120,80}  {arrastre:10,10,90,10}
+//   {ctrl+b}  {shift+Right}  {clic:120,80}  {dobleclic:120,80}  {clicderecho:120,80}  {arrastre:10,10,90,10}
 //   {pausa}   (deja que se procesen los eventos pendientes)
 //
 // Llamar justo despues de mostrar la ventana principal.

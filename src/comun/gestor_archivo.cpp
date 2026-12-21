@@ -14,6 +14,8 @@
 #include <ctime>
 #include "archivo.h"
 #include "config.h"
+#include "odf.h"
+#include "zip.h"
 #include <utility>
 #include <functional>
 
@@ -28,6 +30,7 @@ GestorArchivo::GestorArchivo(Fl_Window* ventana, const std::string& tituloBase, 
 
 GestorArchivo::~GestorArchivo() {
     Fl::remove_timeout(cb_autoguardar, this);
+    esperarAutoguardado();
 }
 
 void GestorArchivo::agregarMenuArchivo(Fl_Menu_Bar* menu) {
@@ -71,23 +74,60 @@ void GestorArchivo::cb_reciente(Fl_Widget*, void* v) {
     if (g->confirmarDescartar()) g->abrirRuta(ruta);
 }
 
+// Medido en la ASUS con una hoja de 50 000 celdas: armar el ODS tarda ~0.65 s,
+// comprimirlo ~0.4 s y escribirlo ~0.06 s. Lo segundo y lo tercero van a otro hilo
+// (con la compresion mas rapida de zlib), y todo espera una pausa al escribir.
 void GestorArchivo::cb_autoguardar(void* v) {
+    const double PAUSA = 2.0;   // segundos sin editar antes de guardar la copia
     GestorArchivo* g = static_cast<GestorArchivo*>(v);
+    g->esperarAutoguardado();
     if (g->modificado_ && g->cambiosSinAutoguardar_ && g->formatos_[0].guardar) {
+        double quieto = std::chrono::duration<double>(std::chrono::steady_clock::now() - g->ultimaEdicion_).count();
+        if (quieto < PAUSA) {
+            Fl::add_timeout(PAUSA - quieto + 0.1, cb_autoguardar, g);   // esta escribiendo: un poco mas tarde
+            return;
+        }
         std::string ruta = g->rutaRecuperacion();
         std::string error;
-        if (archivo::crearDirectorios(archivo::directorio(ruta)) && g->formatos_[0].guardar(ruta, error)) {
-            archivo::escribir(ruta + ".info", g->rutaActual_ + "\n");
-            g->cambiosSinAutoguardar_ = false;
+        if (archivo::crearDirectorios(archivo::directorio(ruta))) {
+            std::vector<zip::Entrada> partes;
+            bool diferido = false;
+            // se quita siempre, aunque guardar() lance (sin memoria): si no, el
+            // proximo "Guardar" llamaria a una funcion con referencias muertas
+            struct Quitar { ~Quitar() { odf::alEmpaquetar = nullptr; } } quitar;
+            odf::alEmpaquetar = [&](const std::string&, std::vector<zip::Entrada> p) { partes = std::move(p); diferido = true; };
+            bool ok = false;
+            try {
+                ok = g->formatos_[0].guardar(ruta, error);
+            } catch (const std::exception&) {
+                ok = false;   // el autoguardado no debe cerrar el programa; se reintenta luego
+            }
+            std::string info = g->rutaActual_ + "\n";
+            if (ok && diferido) {
+                g->cambiosSinAutoguardar_ = false;
+                g->hiloAutoguardado_ = std::thread([g, ruta, info, partes = std::move(partes)]() {
+                    if (!archivo::escribir(ruta, zip::crear(partes, 1)) || !archivo::escribir(ruta + ".info", info))
+                        g->autoguardadoFallo_ = true;
+                });
+            } else if (ok) {   // un formato que no es ODF: ya quedo escrito
+                archivo::escribir(ruta + ".info", info);
+                g->cambiosSinAutoguardar_ = false;
+            }
         }
     }
     g->programarAutoguardado();
+}
+
+void GestorArchivo::esperarAutoguardado() {
+    if (hiloAutoguardado_.joinable()) hiloAutoguardado_.join();
+    if (autoguardadoFallo_.exchange(false)) cambiosSinAutoguardar_ = true;
 }
 
 // ---- acciones --------------------------------------------------------------
 
 void GestorArchivo::marcarModificado() {
     cambiosSinAutoguardar_ = true;
+    ultimaEdicion_ = std::chrono::steady_clock::now();
     if (modificado_) return;
     modificado_ = true;
     actualizarTitulo();
@@ -316,6 +356,7 @@ std::string GestorArchivo::rutaRecuperacion() const {
 }
 
 void GestorArchivo::borrarRecuperacion() {
+    esperarAutoguardado();   // que el hilo no la vuelva a escribir despues de borrarla
     std::string r = rutaRecuperacion();
     archivo::borrar(r);
     archivo::borrar(r + ".info");
@@ -339,12 +380,29 @@ bool GestorArchivo::ofrecerRecuperacion() {
     }
 
     bool recuperado = false;
-    for (const std::string& r : encontrados) {
+    for (size_t i = 0; i < encontrados.size(); i++) {
+        const std::string& r = encontrados[i];
+        if (recuperado) {
+            // Una ventana recupera un solo documento. Las otras copias NO se borran:
+            // se ofrece abrirlas en otra ventana (que las vuelve a ofrecer al arrancar),
+            // y si no, quedan para la proxima vez que se abra el programa.
+            int quedan = static_cast<int>(encontrados.size() - i);
+            const char* uno = "Hay otro documento que no se guardó.\n¿Quieres abrirlo en otra ventana?";
+            const char* varios = "Hay %d documentos más que no se guardaron.\n¿Quieres abrirlos en otra ventana?";
+            int r2 = quedan == 1 ? fl_choice("%s", "Más tarde", "Abrir", nullptr, uno)
+                                 : fl_choice(varios, "Más tarde", "Abrir", nullptr, quedan);
+            if (r2 == 1) {
+                std::string exe = plataforma::rutaEjecutable();
+                if (!plataforma::lanzar(exe, {exe}))
+                    fl_alert("No se pudo abrir otra ventana. Las copias se ofrecerán la próxima vez.");
+            }
+            break;
+        }
         std::string original;
         archivo::leer(r + ".info", original);
         while (!original.empty() && (original.back() == '\n' || original.back() == '\r')) original.pop_back();
         std::string cual = original.empty() ? "Un documento sin título" : "El documento\n" + original;
-        int resp = recuperado ? 2 :   // solo se puede recuperar uno por ventana; el resto se descarta
+        int resp =
             fl_choice("%s no se guardó: el programa se cerró de golpe.\n"
                       "Hay una copia de hace poco. ¿Quieres recuperarla?",
                       "Más tarde", "Recuperar", "Descartar", cual.c_str());

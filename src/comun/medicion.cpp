@@ -100,22 +100,22 @@ void tecla(int keysym, int estado, const std::string& texto) {
     procesar();
 }
 
-void raton(int evento, int x, int y, int clics) {
+void raton(int evento, int x, int y, int clics, int boton = 1) {
     Fl_Window* w = Fl::modal() ? Fl::modal() : ventanaPrincipal();
     if (!w) return;
     Fl::e_x = x; Fl::e_y = y;
     Fl::e_x_root = w->x() + x; Fl::e_y_root = w->y() + y;
-    Fl::e_keysym = FL_Button + 1;
-    Fl::e_state = (evento == FL_RELEASE) ? 0 : FL_BUTTON1;
+    Fl::e_keysym = FL_Button + boton;
+    Fl::e_state = (evento == FL_RELEASE) ? 0 : FL_BUTTON(boton);
     Fl::e_clicks = clics;
     Fl::e_is_click = 1;
     Fl::handle(evento, w);
 }
 
-void clic(int x, int y, int clics) {
+void clic(int x, int y, int clics, int boton = 1) {
     raton(FL_MOVE, x, y, 0);
-    raton(FL_PUSH, x, y, clics);
-    raton(FL_RELEASE, x, y, clics);
+    raton(FL_PUSH, x, y, clics, boton);
+    raton(FL_RELEASE, x, y, clics, boton);
     procesar();
 }
 
@@ -141,6 +141,7 @@ void ejecutarOrden(std::string orden) {
     int x, y, x2, y2;
     if (std::sscanf(orden.c_str(), "clic:%d,%d", &x, &y) == 2) { clic(x, y, 0); return; }
     if (std::sscanf(orden.c_str(), "dobleclic:%d,%d", &x, &y) == 2) { clic(x, y, 0); clic(x, y, 1); return; }
+    if (std::sscanf(orden.c_str(), "clicderecho:%d,%d", &x, &y) == 2) { clic(x, y, 0, 3); return; }
     if (std::sscanf(orden.c_str(), "arrastre:%d,%d,%d,%d", &x, &y, &x2, &y2) == 4) {
         raton(FL_MOVE, x, y, 0);
         raton(FL_PUSH, x, y, 0);
@@ -162,7 +163,8 @@ void ejecutarOrden(std::string orden) {
     if (k == FL_Enter) texto = "\r";
     else if (k == FL_Tab) texto = "\t";
     else if (k == FL_BackSpace) texto = "\b";
-    else if (k < 128 && !(estado & (FL_CTRL | FL_ALT))) texto = std::string(1, static_cast<char>(k));
+    // con Alt el texto es la letra, como en X11 (los atajos «&Cambiar» la buscan ahi)
+    else if (k < 128 && !(estado & FL_CTRL)) texto = std::string(1, static_cast<char>(k));
     else if (k < 128 && (estado & FL_CTRL)) texto = std::string(1, static_cast<char>(k & 0x1f));
     if (k) tecla(k, estado, texto);
 }
